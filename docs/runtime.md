@@ -40,6 +40,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 地址 | GET/POST /addresses，DELETE /addresses/{id} | user_id+id；AES-GCM 密文，只返回遮罩 |
 | 商品、搜索联想、热词和活动 | GET /catalog?q=、/catalog/products/{id}、/search/hot、/flash-sales | 公共仅上架商品、开放店铺；秒杀目前只展示场次 |
 | 自营商品草稿 | POST /operations/products/drafts | 仅运营和超级管理员；JWT 决定操作者，服务决定店铺。创建商品、禁售 SKU 和审计记录同事务，不初始化库存；不开放草稿上架。 |
+| 运营商品列表 | GET /operations/products | 仅自营店，优先列出草稿，同状态按创建时间和 ID 倒序；暂显示最多 100 条，独立分页后续补齐。 |
 | 购物车 | GET /cart、POST/PUT/DELETE /cart/items/{sku} | user_id+sku_id，限制每 SKU 1–99 |
 | 订单 | GET/POST /orders、GET /orders/{id}、POST /orders/{id}/{pay,cancel,receive} | 定位表和桶内均按当前 user_id；收件地址归属；服务器按 SKU 重算 |
 | 商家商品和订单 | GET /merchant/{products,orders}、PATCH /merchant/products/{id}/visibility、POST /merchant/orders/{id}/ship | 请求角色 + 方法权限；数据库验证店铺 owner；跨店 ID 不返回结果 |

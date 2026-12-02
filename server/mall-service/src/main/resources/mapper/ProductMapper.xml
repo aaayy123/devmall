@@ -172,7 +172,7 @@
 
     <select id="operated" resultMap="Managed">
         SELECT id,name,category_id,shop_id,display_price,status FROM product
-        WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY id DESC LIMIT 100
+        WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY (status=0) DESC,create_time DESC,id DESC LIMIT 100
     </select>
 
     <update id="operateVisibility">
