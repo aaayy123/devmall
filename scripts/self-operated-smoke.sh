@@ -12,3 +12,4 @@ fi
 python scripts/verify_contact_accounts.py
 python scripts/verify_self_operated.py
 python scripts/verify_order_recovery.py
+python scripts/verify_session_contracts.py
