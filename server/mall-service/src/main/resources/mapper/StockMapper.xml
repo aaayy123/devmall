@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.StockMapper">
+    <resultMap id="Quantity" type="dev.devmall.runtime.mapper.StockMapper$Quantity">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="available_qty" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Reservation" type="dev.devmall.runtime.mapper.StockMapper$Reservation">
+        <constructor>
+            <arg column="status" javaType="_int"/>
+            <arg column="quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <select id="availableQuantities" resultMap="Quantity">
+        SELECT sku_id,available_qty FROM stock
+        <choose>
+            <when test="skus != null and !skus.isEmpty()">
+                WHERE sku_id IN <foreach collection="skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>WHERE 1=0</otherwise>
+        </choose>
+    </select>
+
+    <insert id="ensureOrderGuard">
+        INSERT INTO stock_order_guard(order_id,state) VALUES(#{order},0) ON DUPLICATE KEY UPDATE order_id=order_id
+    </insert>
+
+    <select id="lockOrder" resultType="_int">
+        SELECT state FROM stock_order_guard WHERE order_id=#{order} FOR UPDATE
+    </select>
+
+    <update id="orderState">
+        UPDATE stock_order_guard SET state=#{state} WHERE order_id=#{order}
+    </update>
+
+    <select id="before" resultType="_boolean">
+        SELECT UTC_TIMESTAMP(3) &lt; #{deadline}
+    </select>
+
+    <select id="lockSku" resultType="long">
+        SELECT sku_id FROM stock WHERE sku_id=#{sku} FOR UPDATE
+    </select>
+
+    <select id="lockReservation" resultMap="Reservation">
+        SELECT status,quantity FROM stock_lock_record WHERE order_id=#{order} AND sku_id=#{sku} FOR UPDATE
+    </select>
+
+    <update id="moveToReserved">
+        UPDATE stock SET available_qty=available_qty-#{quantity},reserved_qty=reserved_qty+#{quantity},version=version+1
+        WHERE sku_id=#{sku} AND available_qty&gt;=#{quantity}
+    </update>
+
+    <insert id="insertReservation">
+        INSERT INTO stock_lock_record(id,order_id,sku_id,quantity,status,expires_at) VALUES(#{id},#{order},#{sku},#{quantity},0,#{deadline})
+    </insert>
+
+    <update id="moveFromReserved">
+        UPDATE stock SET reserved_qty=reserved_qty-#{quantity},
+        <choose>
+            <when test="sold">sold_qty=sold_qty+#{quantity},</when>
+            <otherwise>available_qty=available_qty+#{quantity},</otherwise>
+        </choose>
+        version=version+1 WHERE sku_id=#{sku} AND reserved_qty&gt;=#{quantity}
+    </update>
+
+    <update id="reservationState">
+        UPDATE stock_lock_record SET status=#{state},version=version+1 WHERE order_id=#{order} AND sku_id=#{sku} AND status=0
+    </update>
+
+    <insert id="log">
+        INSERT INTO stock_log(id,sku_id,order_id,event_key,delta_qty,status) VALUES(#{id},#{sku},#{order},#{eventKey},#{delta},#{step})
+    </insert>
+</mapper>

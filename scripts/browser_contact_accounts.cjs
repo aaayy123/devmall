@@ -1,0 +1,97 @@
+/* Browser checks require an isolated DEV API and write test accounts. */
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { randomInt, randomUUID } = require('node:crypto')
+const { createRequire } = require('node:module')
+const base = process.env.DEVMALL_BROWSER_BASE || 'http://127.0.0.1:15175'
+if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{1,4}$/.test(base) || process.env.DEVMALL_SMOKE_ALLOW_WRITES !== '1') {
+  throw Error('Use the isolated loopback DEV runtime')
+}
+const local = process.env.DEVMALL_PLAYWRIGHT_HOME || '.local/runtime-delivery/browser'
+const { chromium } = createRequire(path.resolve(local, 'package.json'))('playwright')
+
+async function login(page, identifier, pw, target) {
+  await page.locator('#auth-username').fill(identifier)
+  await page.locator('#auth-password').fill(pw)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await page.waitForURL(target)
+}
+async function main() {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.DEVMALL_CHROME || undefined })
+  try {
+    const buyer = await browser.newPage()
+    const phonePage = await browser.newPage()
+    const admin = await browser.newPage()
+    const password = 'Browser-Signed-Up-742!'
+    const stamp = randomUUID().slice(0, 8)
+    const email = 'email+' + stamp + '@example.com'
+    const phone = '137' + String(randomInt(100_000_000)).padStart(8, '0')
+    const name = '浏览器邮箱' + stamp
+    const updated = '资料已修改' + stamp
+    await buyer.goto(base+'/register')
+    await buyer.getByText('手机号注册', { exact: true }).click()
+    await buyer.locator('#auth-phone').fill('12345')
+    await buyer.getByText('邮箱注册', { exact: true }).click()
+    assert.equal(await buyer.locator('#auth-phone').count(), 0)
+    await buyer.locator('#auth-name').fill(name)
+    await buyer.locator('#auth-email').fill(email)
+    await buyer.locator('#auth-password').fill(password)
+    await buyer.locator('#auth-confirm').fill(password)
+    const emailRequest = buyer.waitForRequest(req => req.url().endsWith('/api/v1/auth/register') && req.method() === 'POST')
+    await buyer.getByRole('button',{ name:'注册顾客', exact:true }).click()
+    assert.deepEqual((await emailRequest).postDataJSON(), {nickname:name, email, password})
+    await buyer.waitForURL('**/login?**')
+    await login(buyer,email,password,base+'/')
+    await buyer.goto(base+'/account/profile')
+    await buyer.locator('form.el-form').first().waitFor()
+    await buyer.getByText('e***@example.com',{exact:true}).waitFor()
+    await buyer.locator('#profile-nickname').fill(' ')
+    await buyer.getByRole('button',{name:'保存个人信息'}).click()
+    await buyer.getByText('请输入 2–30 个字符的昵称',{exact:true}).waitFor()
+    await buyer.locator('#profile-nickname').fill(updated)
+    await buyer.getByRole('button',{name:'保存个人信息'}).click()
+    await buyer.getByText('个人信息已保存。',{exact:true}).waitFor()
+    await buyer.getByRole('button',{name:'修改密码',exact:true}).click()
+    await buyer.getByLabel('当前密码',{exact:true}).fill(password)
+    await buyer.getByLabel('新密码',{exact:true}).fill('Browser-Updated-527!')
+    await buyer.getByLabel('确认新密码',{exact:true}).fill('Browser-Updated-527!')
+    assert.equal(await buyer.locator('form.el-form').count(),2)
+    await buyer.getByRole('button',{name:'更新密码',exact:true}).click()
+    await buyer.waitForURL('**/login?passwordChanged=1')
+    await login(buyer,email,'Browser-Updated-527!',base+'/')
+
+    await phonePage.goto(base+'/register')
+    await phonePage.getByText('手机号注册',{exact:true}).click()
+    await phonePage.locator('#auth-name').fill('浏览器手机'+stamp)
+    await phonePage.locator('#auth-phone').fill('+86'+phone)
+    await phonePage.locator('#auth-password').fill(password)
+    await phonePage.locator('#auth-confirm').fill(password)
+    const phoneRequest=phonePage.waitForRequest(req=>req.url().endsWith('/api/v1/auth/register') && req.method()==='POST')
+    await phonePage.getByRole('button',{name:'注册顾客',exact:true}).click()
+    assert.equal((await phoneRequest).postDataJSON().phone,'+86'+phone)
+    await phonePage.waitForURL('**/login?**')
+    await login(phonePage,phone,password,base+'/')
+    await phonePage.goto(base+'/account/profile')
+    await phonePage.getByText(phone.slice(0,3)+'****'+phone.slice(-4),{exact:true}).waitFor()
+
+    await admin.goto(base+'/login')
+    await login(admin,'dev-admin','DevAdmin-2026!','**/admin')
+    await admin.getByRole('link',{name:'用户管理',exact:true}).click()
+    await admin.waitForURL('**/admin/users')
+    const row=admin.getByRole('row').filter({hasText:updated})
+    await row.getByText('顾客',{exact:true}).first().waitFor()
+    admin.once('dialog',dialog=>void dialog.accept())
+    await row.getByRole('combobox',{name:'分配角色'}).selectOption('OPERATOR')
+    await admin.getByText('已将「'+updated+'」分配为运营。',{exact:true}).waitFor()
+    await buyer.goto(base+'/login')
+    await login(buyer,email,'Browser-Updated-527!','**/operations')
+    await buyer.getByRole('link',{name:'个人信息',exact:true}).click()
+    await buyer.waitForURL('**/operations/profile')
+    await buyer.getByText('账号角色',{exact:true}).waitFor()
+    admin.once('dialog',dialog=>void dialog.accept())
+    await row.getByRole('combobox',{name:'分配角色'}).selectOption('CUSTOMER')
+    await admin.getByText('已将「'+updated+'」分配为顾客。',{exact:true}).waitFor()
+    console.log('PASS Chrome: email/phone tabs and payloads, Element Plus profile validation/save/password, admin role grant and staff profile')
+  } finally { await browser.close() }
+}
+main().catch(error=>{console.error(error.message);process.exitCode=1})

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.MessageMapper">
+    <resultMap id="Link" type="dev.devmall.runtime.mapper.MessageMapper$Link">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="target_id" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Message" type="dev.devmall.runtime.mapper.MessageMapper$Message">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="sender_id" javaType="_long"/>
+            <arg column="content" javaType="string"/>
+            <arg column="ref_id" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Notice" type="dev.devmall.runtime.mapper.MessageMapper$Notice">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="title" javaType="string"/>
+            <arg column="content" javaType="string"/>
+            <arg column="was_read" javaType="_boolean"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+
+    <select id="entries" resultMap="Message">
+        SELECT m.id,m.sender_id,m.content,m.ref_id,m.create_time FROM chat_message m
+        WHERE m.conversation_id=#{conversation} AND m.is_deleted=0
+        <if test="receiver != null">AND EXISTS (SELECT 1 FROM chat_member x WHERE x.conversation_id=m.conversation_id AND x.user_id=#{receiver} AND x.status=1)</if>
+        ORDER BY m.create_time DESC,m.id DESC LIMIT 60
+    </select>
+
+    <select id="buyerLink" resultMap="Link">
+        SELECT id,user_id,target_id FROM chat_conversation WHERE user_id=#{user} AND target_id=#{shop}
+        AND target_type=2 AND is_deleted=0
+    </select>
+
+    <insert id="createLink">
+        INSERT INTO chat_conversation(id,user_id,target_id,target_type)
+        VALUES(#{id},#{user},#{shop},2) ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="lockBuyerLink" resultMap="Link">
+        SELECT id,user_id,target_id FROM chat_conversation WHERE user_id=#{user} AND target_id=#{shop}
+        AND target_type=2 AND is_deleted=0 FOR UPDATE
+    </select>
+
+    <insert id="activateMember">
+        INSERT INTO chat_member(conversation_id,user_id,status) VALUES(#{conversation},#{user},1) ON DUPLICATE KEY UPDATE status=1
+    </insert>
+
+    <select id="merchantLinks" resultMap="Link">
+        SELECT c.id,c.user_id,c.target_id FROM chat_conversation c JOIN chat_member m ON m.conversation_id=c.id
+        WHERE m.user_id=#{merchant} AND m.status=1 AND c.target_type=2 AND c.is_deleted=0
+        <choose>
+            <when test="shops != null and !shops.isEmpty()">
+                AND c.target_id IN <foreach collection="shops" item="shop" open="(" separator="," close=")">#{shop}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+        <if test="id != null">AND c.id=#{id}</if>
+        ORDER BY c.last_time DESC,c.id DESC LIMIT 20
+    </select>
+
+    <select id="supportLinks" resultMap="Link">
+        SELECT id,user_id,target_id FROM chat_conversation WHERE target_id=#{shop} AND target_type=2 AND is_deleted=0 ORDER BY last_time DESC,id DESC LIMIT 20
+    </select>
+
+    <select id="supportLink" resultMap="Link">
+        SELECT id,user_id,target_id FROM chat_conversation WHERE target_id=#{shop} AND target_type=2 AND is_deleted=0 AND id=#{id}
+    </select>
+
+    <select id="hasMember" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM chat_member WHERE conversation_id=#{conversation} AND user_id=#{user} AND status=1)
+    </select>
+
+    <insert id="insertMessage">
+        INSERT INTO chat_message(id,conversation_id,sender_id,client_message_id,type,content,ref_id)
+        VALUES(#{id},#{conversation},#{sender},#{requestId},#{type},#{text},#{product,jdbcType=BIGINT}) ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <select id="savedMessage" resultType="long">
+        SELECT id FROM chat_message WHERE conversation_id=#{conversation} AND sender_id=#{sender} AND client_message_id=#{requestId}
+    </select>
+
+    <update id="changeLastMessage">
+        UPDATE chat_conversation SET last_message_id=#{saved},last_time=UTC_TIMESTAMP(3),version=version+1
+        WHERE id=#{conversation} AND (last_message_id IS NULL OR last_message_id&lt;#{saved})
+    </update>
+
+    <select id="notices" resultMap="Notice">
+        SELECT id,title,content,read_at IS NOT NULL AS was_read,create_time FROM notification
+        WHERE user_id=#{user} AND is_deleted=0 ORDER BY id DESC LIMIT 50
+    </select>
+
+    <update id="read">
+        UPDATE notification SET read_at=COALESCE(read_at,UTC_TIMESTAMP(3)) WHERE id=#{id} AND user_id=#{user} AND is_deleted=0
+    </update>
+</mapper>

@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: mall-service
+  data:
+    redis:
+      host: ${DEVMALL_REDIS_HOST:127.0.0.1}
+      port: ${DEVMALL_REDIS_PORT:6379}
+      password: ${DEVMALL_REDIS_PASSWORD:}
+      timeout: 2s
+      connect-timeout: 2s
+  servlet:
+    multipart:
+      enabled: false
+server:
+  address: ${DEVMALL_HTTP_BIND:127.0.0.1}
+  port: ${DEVMALL_HTTP_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+  max-http-request-header-size: 8KB
+  tomcat:
+    connection-timeout: 5s
+    max-swallow-size: 64KB

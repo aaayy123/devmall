@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.ProductMapper">
+    <sql id="base">
+        SELECT p.id,s.id sku,p.shop_id,p.category_id,p.name,p.summary,s.spec_label,s.sale_price,
+        (SELECT image_path FROM product_image WHERE product_id=p.id ORDER BY sort_no,id LIMIT 1) image,
+        (p.published_at &gt;= UTC_TIMESTAMP(3) - INTERVAL 30 DAY) fresh
+        FROM product p JOIN shop h ON h.id=p.shop_id JOIN product_sku s ON s.product_id=p.id
+        WHERE p.status=1 AND p.is_deleted=0 AND s.status=1 AND s.is_deleted=0 AND h.status=1 AND h.is_deleted=0
+    </sql>
+    <sql id="primarySku">
+        AND s.id=(SELECT z.id FROM product_sku z WHERE z.product_id=p.id AND z.status=1 AND z.is_deleted=0
+        ORDER BY z.sale_price,z.id LIMIT 1)
+    </sql>
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.ProductMapper$Row">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="sku" javaType="string"/>
+            <arg column="shop_id" javaType="string"/>
+            <arg column="category_id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+            <arg column="summary" javaType="string"/>
+            <arg column="spec_label" javaType="string"/>
+            <arg column="sale_price" javaType="_long"/>
+            <arg column="image" javaType="string"/>
+            <arg column="fresh" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Shop" type="dev.devmall.runtime.mapper.ProductMapper$Shop">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Category" type="dev.devmall.runtime.mapper.ProductMapper$Category">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="parent_id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Brand" type="dev.devmall.runtime.mapper.ProductMapper$Brand">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Banner" type="dev.devmall.runtime.mapper.ProductMapper$Banner">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="title" javaType="string"/>
+            <arg column="subtitle" javaType="string"/>
+            <arg column="image_path" javaType="string"/>
+            <arg column="link_path" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="AdminShop" type="dev.devmall.runtime.mapper.ProductMapper$AdminShop">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+            <arg column="owner_user_id" javaType="string"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="product_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Managed" type="dev.devmall.runtime.mapper.ProductMapper$Managed">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+            <arg column="category_id" javaType="string"/>
+            <arg column="shop_id" javaType="string"/>
+            <arg column="display_price" javaType="_long"/>
+            <arg column="status" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <select id="legacyFeed" resultMap="Row">
+        <include refid="base"/><include refid="primarySku"/>
+        AND (#{keyword}='' OR LOCATE(#{keyword},p.name)&gt;0 OR LOCATE(#{keyword},p.summary)&gt;0)
+        <if test="shop != null">AND p.shop_id=#{shop}</if>
+        ORDER BY p.published_at DESC,p.id DESC LIMIT 100
+    </select>
+
+    <select id="variants" resultMap="Row">
+        <include refid="base"/> AND p.id=#{product}
+        <if test="shop != null">AND p.shop_id=#{shop}</if>
+        ORDER BY s.sale_price,s.id LIMIT 30
+    </select>
+
+    <select id="bySku" resultMap="Row">
+        <include refid="base"/> AND s.id=#{sku}
+        <if test="shop != null">AND p.shop_id=#{shop}</if>
+    </select>
+
+    <select id="page" resultMap="Row">
+        <include refid="base"/><include refid="primarySku"/>
+        <if test="q.keyword != ''">
+            AND (LOCATE(#{q.keyword},p.name)&gt;0 OR LOCATE(#{q.keyword},p.summary)&gt;0 OR LOCATE(#{q.keyword},h.name)&gt;0
+                 OR EXISTS (SELECT 1 FROM category c WHERE c.id=p.category_id AND c.is_deleted=0 AND c.status=1 AND LOCATE(#{q.keyword},c.name)&gt;0)
+                 OR EXISTS (SELECT 1 FROM brand b WHERE b.id=p.brand_id AND b.is_deleted=0 AND LOCATE(#{q.keyword},b.name)&gt;0))
+        </if>
+        <if test="q.category != null">AND p.category_id=#{q.category}</if>
+        <if test="q.requestedShop != null">AND p.shop_id=#{q.requestedShop}</if>
+        <if test="q.publicShop != null">AND p.shop_id=#{q.publicShop}</if>
+        <if test="q.brand != null">AND p.brand_id=#{q.brand}</if>
+        <if test="q.minCents != null">AND s.sale_price&gt;=#{q.minCents}</if>
+        <if test="q.maxCents != null">AND s.sale_price&lt;=#{q.maxCents}</if>
+        <if test="q.recent">AND p.published_at&gt;=UTC_TIMESTAMP(3)-INTERVAL 30 DAY</if>
+        <if test="q.cursor != null">
+            <choose>
+                <when test="q.sort.name() == 'NEWEST'">AND p.id&lt;#{q.cursor.id}</when>
+                <otherwise>
+                    AND (s.sale_price <choose><when test="q.sort.name() == 'PRICE_ASC'">&gt;</when><otherwise>&lt;</otherwise></choose>
+                        #{q.cursor.price} OR (s.sale_price=#{q.cursor.price} AND p.id&lt;#{q.cursor.id}))
+                </otherwise>
+            </choose>
+        </if>
+        <choose>
+            <when test="q.sort.name() == 'PRICE_ASC'">ORDER BY s.sale_price ASC,p.id DESC</when>
+            <when test="q.sort.name() == 'PRICE_DESC'">ORDER BY s.sale_price DESC,p.id DESC</when>
+            <otherwise>ORDER BY p.id DESC</otherwise>
+        </choose>
+        LIMIT #{q.limit}
+    </select>
+
+    <select id="publicShops" resultMap="Shop">
+        SELECT id,name FROM shop WHERE status=1 AND is_deleted=0
+        <if test="shop != null">AND id=#{shop}</if> ORDER BY id LIMIT 100
+    </select>
+
+    <select id="categories" resultMap="Category">
+        SELECT id,parent_id,name FROM category WHERE status=1 AND is_deleted=0 ORDER BY sort_no,id LIMIT 100
+    </select>
+
+    <select id="brands" resultMap="Brand">
+        SELECT id,name FROM brand WHERE is_deleted=0 ORDER BY name,id LIMIT 100
+    </select>
+
+    <select id="banners" resultMap="Banner">
+        SELECT id,title,subtitle,image_path,link_path FROM banner
+        WHERE status=1 AND starts_at&lt;=UTC_TIMESTAMP(3) AND ends_at&gt;UTC_TIMESTAMP(3) ORDER BY sort_no,id LIMIT 10
+    </select>
+
+    <select id="owner" resultType="long">
+        SELECT owner_user_id FROM shop WHERE id=#{shop} AND status=1 AND is_deleted=0
+    </select>
+
+    <select id="ownedShops" resultType="long">
+        SELECT id FROM shop WHERE owner_user_id=#{owner} AND status=1 AND is_deleted=0 ORDER BY id LIMIT 100
+    </select>
+
+    <select id="firstOwnedShop" resultType="string">
+        SELECT id FROM shop WHERE owner_user_id=#{owner} AND status=1 AND is_deleted=0 ORDER BY id LIMIT 1
+    </select>
+
+    <select id="platformShops" resultMap="AdminShop">
+        SELECT h.id,h.name,h.owner_user_id,h.status,
+        (SELECT COUNT(*) FROM product p WHERE p.shop_id=h.id AND p.is_deleted=0) product_count
+        FROM shop h WHERE h.is_deleted=0 ORDER BY h.id LIMIT 100
+    </select>
+
+    <select id="managed" resultMap="Managed">
+        SELECT p.id,p.name,p.category_id,p.shop_id,p.display_price,p.status FROM product p JOIN shop h ON h.id=p.shop_id
+        WHERE h.owner_user_id=#{owner} AND h.status=1 AND h.is_deleted=0 AND p.is_deleted=0 ORDER BY p.id DESC LIMIT 100
+    </select>
+
+    <update id="visibility">
+        UPDATE product p JOIN shop h ON h.id=p.shop_id
+        SET p.status=#{status},p.published_at=IF(#{status}=1,UTC_TIMESTAMP(3),p.published_at),p.version=p.version+1
+        WHERE p.id=#{product} AND h.owner_user_id=#{owner} AND h.status=1 AND p.is_deleted=0 AND h.is_deleted=0
+    </update>
+
+    <select id="operated" resultMap="Managed">
+        SELECT id,name,category_id,shop_id,display_price,status FROM product
+        WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY id DESC LIMIT 100
+    </select>
+
+    <update id="operateVisibility">
+        UPDATE product SET status=#{status},published_at=IF(#{status}=1,UTC_TIMESTAMP(3),published_at),version=version+1
+        WHERE id=#{product} AND shop_id=#{shop} AND is_deleted=0
+    </update>
+
+    <select id="activeSelfShop" resultType="long">
+        SELECT c.shop_id FROM storefront_config c JOIN shop s ON s.id=c.shop_id
+        WHERE c.slot=1 AND s.status=1 AND s.is_deleted=0
+    </select>
+
+    <select id="countShops" resultType="_long">
+        SELECT COUNT(*) FROM shop WHERE is_deleted=0
+    </select>
+
+    <select id="countProducts" resultType="_long">
+        SELECT COUNT(*) FROM product WHERE is_deleted=0
+    </select>
+</mapper>

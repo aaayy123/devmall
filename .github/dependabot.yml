@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /server
+    schedule: {interval: weekly}
+    groups: {maven: {patterns: ["*"], applies-to: version-updates}}
+  - package-ecosystem: npm
+    directory: /mall-web
+    schedule: {interval: weekly}
+    groups: {web: {patterns: ["*"], applies-to: version-updates}}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"], applies-to: version-updates}}
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: {interval: weekly}
+    groups: {compose: {patterns: ["*"], applies-to: version-updates}}

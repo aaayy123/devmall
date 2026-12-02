@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.PromotionMapper">
+    <resultMap id="Flash" type="dev.devmall.runtime.mapper.PromotionMapper$Flash">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="product_id" javaType="string"/>
+            <arg column="title" javaType="string"/>
+            <arg column="starts_at" javaType="java.sql.Timestamp"/>
+            <arg column="ends_at" javaType="java.sql.Timestamp"/>
+            <arg column="sale_price" javaType="_long"/>
+            <arg column="available" javaType="_long"/>
+            <arg column="ready" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="flashes" resultMap="Flash">
+        SELECT f.id,f.product_id,s.title,s.starts_at,s.ends_at,f.sale_price,f.total_qty-f.used_qty AS available,(f.warmup_state=1) AS ready
+        FROM flash_sale_product f JOIN flash_sale_session s ON s.id=f.session_id
+        WHERE s.status=1 AND s.ends_at&gt;UTC_TIMESTAMP(3)
+        <if test="shop != null">AND f.shop_id=#{shop}</if>
+        ORDER BY s.starts_at,f.id LIMIT 40
+    </select>
+</mapper>

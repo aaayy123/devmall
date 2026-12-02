@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.FavoriteMapper">
+
+    <select id="list" resultType="string">
+        SELECT product_id FROM user_favorite WHERE user_id=#{user} AND is_deleted=0 ORDER BY id DESC LIMIT 100
+    </select>
+
+    <insert id="insert">
+        INSERT INTO user_favorite(id,user_id,product_id) VALUES(#{id},#{user},#{product}) ON DUPLICATE KEY UPDATE is_deleted=0
+    </insert>
+
+    <update id="delete">
+        UPDATE user_favorite SET is_deleted=1 WHERE user_id=#{user} AND product_id=#{product}
+    </update>
+</mapper>

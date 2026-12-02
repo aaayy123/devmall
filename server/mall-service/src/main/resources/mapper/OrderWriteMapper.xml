@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.OrderWriteMapper">
+    <resultMap id="Existing" type="dev.devmall.runtime.mapper.OrderWriteMapper$Existing">
+        <constructor>
+            <arg column="result_id" javaType="_long"/>
+            <arg column="request_hash" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Flow" type="dev.devmall.runtime.mapper.OrderWriteMapper$Flow">
+        <constructor>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="phase" javaType="_int"/>
+            <arg column="due_at" javaType="java.sql.Timestamp"/>
+            <arg column="expired" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="newDeadline" resultType="java.sql.Timestamp">
+        SELECT UTC_TIMESTAMP(3)+INTERVAL 30 MINUTE
+    </select>
+
+    <select id="findSubmission" resultMap="Existing">
+        SELECT result_id,request_hash FROM request_idempotency WHERE user_id=#{user} AND operation='order.submit' AND request_key=#{key}
+    </select>
+
+    <insert id="insertSubmission">
+        INSERT INTO request_idempotency(id,user_id,operation,request_key,request_hash,nonce_hash,expires_at,status,result_id)
+        VALUES(#{id},#{user},'order.submit',#{key},#{body},#{nonce},UTC_TIMESTAMP(3)+INTERVAL 1 DAY,1,#{order})
+    </insert>
+
+    <insert id="insertLocator">
+        INSERT INTO order_locator(order_id,user_id,shop_id,shard_no,status) VALUES(#{draft.order},#{draft.user},#{draft.shop},#{shard},10)
+    </insert>
+
+    <insert id="insertDraft">
+        INSERT INTO <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/>
+        (id,user_id,shop_id,status,goods_amount,shipping_amount,discount_amount,payable_amount,expires_at)
+        VALUES(#{draft.order},#{draft.user},#{draft.shop},10,#{draft.total},0,0,#{draft.total},#{draft.due})
+    </insert>
+
+    <insert id="insertFlow">
+        INSERT INTO order_flow(order_id,user_id,phase,due_at,retry_at) VALUES(#{draft.order},#{draft.user},0,#{draft.due},UTC_TIMESTAMP(3)+INTERVAL 5 SECOND)
+    </insert>
+
+    <insert id="insertCloseTask">
+        INSERT INTO order_close_task(id,order_id,due_at,status,attempts) VALUES(#{taskId},#{draft.order},#{draft.due},0,0)
+    </insert>
+
+    <insert id="insertAddress">
+        INSERT INTO <include refid="dev.devmall.runtime.mapper.OrderShardTables.addressTable"/>
+        (order_id,user_id,receiver_cipher,phone_cipher,address_cipher,key_version)
+        VALUES(#{draft.order},#{draft.user},#{row.recipient},#{row.phone},#{row.address},#{row.version})
+    </insert>
+
+    <insert id="insertItem">
+        INSERT INTO <include refid="dev.devmall.runtime.mapper.OrderShardTables.itemTable"/>
+        (id,order_id,user_id,shop_id,product_id,sku_id,product_name,sku_label,image_path,sale_price,quantity,line_amount)
+        VALUES(#{item.id},#{draft.order},#{draft.user},#{draft.shop},#{item.product},#{item.sku},#{item.name},#{item.spec},#{item.image},#{item.price},#{item.quantity},#{item.total})
+    </insert>
+
+    <select id="flow" resultMap="Flow">
+        SELECT order_id,user_id,phase,due_at,due_at&lt;=UTC_TIMESTAMP(3) AS expired FROM order_flow WHERE order_id=#{order} AND user_id=#{user}
+    </select>
+
+    <update id="closeForStock">
+        UPDATE order_flow SET phase=3,failure_code=#{failure},retry_at=UTC_TIMESTAMP(3) WHERE order_id=#{order} AND user_id=#{user} AND phase=0
+    </update>
+
+    <update id="markReady">
+        UPDATE order_flow SET phase=1 WHERE order_id=#{order} AND user_id=#{user} AND phase=0 AND due_at&gt;UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="closeExpired">
+        UPDATE order_flow SET phase=3,failure_code='ORDER_EXPIRED',retry_at=UTC_TIMESTAMP(3)
+        WHERE order_id=#{order} AND user_id=#{user} AND phase IN (0,1) AND due_at&lt;=UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="transition">
+        UPDATE order_flow SET phase=#{to},failure_code=COALESCE(#{failure,jdbcType=VARCHAR},failure_code)
+        WHERE order_id=#{order} AND user_id=#{user} AND phase=#{from}
+    </update>
+
+    <update id="completeCloseTask">
+        UPDATE order_close_task SET status=2 WHERE order_id=#{order}
+    </update>
+
+    <update id="startPayment">
+        UPDATE order_flow SET phase=2,retry_at=UTC_TIMESTAMP(3) WHERE order_id=#{order} AND user_id=#{user} AND phase=1 AND due_at&gt;UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="cancel">
+        UPDATE order_flow SET phase=3,failure_code=IF(due_at&lt;=UTC_TIMESTAMP(3),'ORDER_EXPIRED',failure_code),retry_at=UTC_TIMESTAMP(3)
+        WHERE order_id=#{order} AND user_id=#{user} AND phase IN (0,1)
+    </update>
+
+    <update id="expireBatch">
+        UPDATE order_flow SET phase=3,failure_code='ORDER_EXPIRED',retry_at=UTC_TIMESTAMP(3)
+        WHERE phase IN (0,1) AND due_at&lt;=UTC_TIMESTAMP(3) ORDER BY due_at,order_id LIMIT 30
+    </update>
+
+    <select id="readyForRecovery" resultMap="Flow">
+        SELECT order_id,user_id,phase,due_at,due_at&lt;=UTC_TIMESTAMP(3) AS expired FROM order_flow
+        WHERE phase IN (0,2,3) AND retry_at&lt;=UTC_TIMESTAMP(3) ORDER BY retry_at,order_id LIMIT 20
+    </select>
+
+    <update id="claim">
+        UPDATE order_flow SET retry_at=UTC_TIMESTAMP(3)+INTERVAL 15 SECOND WHERE order_id=#{flow.id} AND phase=#{flow.phase} AND retry_at&lt;=UTC_TIMESTAMP(3)
+    </update>
+
+    <update id="updateStatus">
+        UPDATE <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> SET status=#{to},version=version+1,paid_at=IF(#{to}=20,UTC_TIMESTAMP(3),paid_at)
+        WHERE id=#{order} AND user_id=#{user} AND status=#{from}
+    </update>
+
+    <update id="updateLocator">
+        UPDATE order_locator SET status=#{to} WHERE order_id=#{order} AND user_id=#{user} AND status=#{from}
+    </update>
+
+    <insert id="insertEvent">
+        INSERT INTO <include refid="dev.devmall.runtime.mapper.OrderShardTables.eventTable"/>
+        (id,order_id,user_id,event_key,actor_user_id,from_status,status,reason_code)
+        VALUES(#{id},#{order},#{user},#{eventKey},#{actor},#{from,jdbcType=INTEGER},#{to},#{reason})
+    </insert>
+</mapper>

@@ -1,0 +1,70 @@
+name: Security Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '25 3 * * 2'
+permissions: {contents: read}
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.27.2 git /repo --redact --log-opts="--all"
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: hashFiles('mall-web/package.json') != ''
+        with: {node-version: '24.14.0'}
+      - if: hashFiles('mall-web/package.json') != ''
+        run: npm install --global pnpm@12.14.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: hashFiles('mall-web/package.json') != ''
+        with: {node-version: '24.14.0', cache: pnpm, cache-dependency-path: mall-web/pnpm-lock.yaml}
+      - if: hashFiles('mall-web/package.json') != ''
+        run: pnpm --dir mall-web install --frozen-lockfile
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - if: hashFiles('mall-web/package.json') != ''
+        run: pnpm --dir mall-web audit --audit-level high
+      - run: |
+          if [ -f server/pom.xml ]; then
+            mvn -B -f server/pom.xml -DfailBuildOnCVSS=7 org.owasp:dependency-check-maven:12.1.1:aggregate
+          else
+            echo "::notice::Business reactor not present; scan the database tooling POM."
+            if [ -f deploy/db/runner/pom.xml ]; then
+              mvn -B -f deploy/db/runner/pom.xml -DfailBuildOnCVSS=7 org.owasp:dependency-check-maven:12.1.1:check
+            fi
+          fi
+  codeql:
+    permissions: {contents: read, security-events: write, actions: read}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {language: [javascript-typescript, java-kotlin]}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6
+        if: matrix.language != 'java-kotlin' || hashFiles('**/*.java') != ''
+        with: {languages: '${{ matrix.language }}', build-mode: none}
+      - uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6
+        if: matrix.language != 'java-kotlin' || hashFiles('**/*.java') != ''
+        with: {category: '/language:${{ matrix.language }}'}
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - run: |
+          for image in mysql:8.0.45 redis:7.4.7; do
+            docker run --rm aquasec/trivy:0.65.0 image --exit-code 1 --severity HIGH,CRITICAL "$image" || exit 1
+          done
+          while IFS= read -r -d '' dockerfile; do
+            docker build -f "$dockerfile" -t devmall-scan:ci server
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 image --exit-code 1 --severity HIGH,CRITICAL devmall-scan:ci
+          done < <(find server -name Dockerfile -print0)

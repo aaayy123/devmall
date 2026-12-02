@@ -1,0 +1,6 @@
+-- 仅 DEV，禁止加入生产扫描位置。
+SET SESSION time_zone = '+00:00';
+START TRANSACTION;
+INSERT INTO hot_search (id,keyword,score,status) VALUES
+(880000000000000001,'耳机',100,1),(880000000000000002,'保温杯',80,1),(880000000000000003,'咖啡',70,1) ON DUPLICATE KEY UPDATE id=id;
+COMMIT;

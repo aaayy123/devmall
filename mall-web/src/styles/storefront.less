@@ -1,0 +1,195 @@
+:root {
+  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  color: var(--mall-ink);
+  background: var(--mall-canvas);
+  font-synthesis: none;
+
+  // GitHub Primer light: https://primer.style/product/primitives/color/
+  --mall-surface: #ffffff;
+  --mall-canvas: #f6f8fa;
+  --mall-control-hover: #eff2f5;
+  --mall-ink: #1f2328;
+  --mall-muted: #59636e;
+  --mall-border: #d1d9e0;
+  --mall-border-muted: #d1d9e0b3;
+  --mall-accent: #0969da;
+  --mall-tint: #ddf4ff;
+  --mall-accent-border: #54aeff66;
+  --mall-action: #1f883d;
+  --mall-action-hover: #1c8139;
+  --mall-on-action: #ffffff;
+  --mall-action-border: #1f232826;
+  --mall-success-text: #1a7f37;
+  --mall-success-tint: #dafbe1;
+  --mall-success-border: #4ac26b66;
+  --mall-shadow-small: 0 1px 0 #1f23280a;
+  --mall-shadow-floating: 0 6px 12px -3px #25292e0a, 0 6px 18px #25292e1f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--mall-accent);
+  outline-offset: 3px;
+}
+
+.store-container {
+  width: min(1280px, calc(100% - 72px));
+  margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+  }
+}
+
+.commerce-page {
+  padding-top: 26px;
+}
+.commerce-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+}
+.commerce-heading h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.025em;
+}
+.commerce-heading p {
+  margin: 5px 0 0;
+  color: var(--mall-muted);
+  font-size: 14px;
+}
+.commerce-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 16px;
+}
+.commerce-stack {
+  display: grid;
+  gap: 12px;
+}
+.commerce-panel {
+  border: 1px solid var(--mall-border);
+  border-radius: 12px;
+  background: var(--mall-surface);
+}
+.commerce-summary {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.commerce-summary h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.commerce-summary p {
+  margin: 0;
+  color: var(--mall-muted);
+  font-size: 13px;
+}
+.commerce-total {
+  font-size: 24px;
+}
+.commerce-empty {
+  padding: 28px;
+  color: var(--mall-muted);
+  text-align: center;
+}
+.commerce-empty p {
+  margin: 0 0 13px;
+}
+.demo-btn {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--mall-border);
+  border-radius: 7px;
+  background: var(--mall-canvas);
+  color: var(--mall-ink);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.demo-btn:hover {
+  background: var(--mall-control-hover);
+}
+.demo-btn--primary {
+  border-color: var(--mall-action-border);
+  background: var(--mall-action);
+  color: var(--mall-on-action);
+}
+.demo-btn--primary:hover {
+  background: var(--mall-action-hover);
+}
+.demo-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.demo-link {
+  color: var(--mall-accent);
+  font-weight: 600;
+}
+.demo-link:hover {
+  text-decoration: underline;
+}
+.demo-badge {
+  padding: 4px 8px;
+  border: 1px solid var(--mall-success-border);
+  border-radius: 6px;
+  background: var(--mall-success-tint);
+  color: var(--mall-success-text);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mall-surface: #0d1117;
+  --mall-canvas: #010409;
+  --mall-control-hover: #21262d;
+  --mall-ink: #e6edf3;
+  --mall-muted: #8b949e;
+  --mall-border: #30363d;
+  --mall-border-muted: #21262d;
+  --mall-accent: #58a6ff;
+  --mall-tint: #13233a;
+  --mall-accent-border: #1f6feb66;
+  --mall-action: #238636;
+  --mall-action-hover: #2ea043;
+  --mall-success-text: #3fb950;
+  --mall-success-tint: #14341d;
+  --mall-success-border: #23863666;
+  --mall-shadow-floating: 0 8px 20px #0006;
+}
