@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CatalogDraftMapper">
+    <resultMap id="Recorded" type="dev.devmall.runtime.mapper.CatalogDraftMapper$Recorded">
+        <constructor>
+            <arg column="product_id" javaType="string"/>
+            <arg column="sku_id" javaType="string"/>
+            <arg column="request_hash" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+
+    <select id="recorded" resultMap="Recorded">
+        SELECT product_id,sku_id,request_hash FROM catalog_draft_command
+        WHERE shop_id=#{shop} AND actor_id=#{actor} AND request_key=#{key}
+    </select>
+
+    <insert id="claim">
+        INSERT INTO catalog_draft_command (shop_id,actor_id,request_key,nonce_hash,request_hash,product_id,sku_id)
+        VALUES (#{c.shop},#{c.actor},#{c.key},#{c.nonceHash},#{c.hash},#{c.product},#{c.sku})
+    </insert>
+
+    <insert id="insertProduct">
+        INSERT INTO product (id,shop_id,category_id,name,summary,display_price,status)
+        SELECT #{c.product},h.id,c.id,#{f.name},#{f.summary},#{f.saleCents},0
+        FROM storefront_config s JOIN shop h ON h.id=s.shop_id
+        JOIN category c ON c.id=#{f.category} JOIN category p ON p.id=c.parent_id
+        WHERE s.slot=1 AND h.id=#{c.shop} AND h.status=1 AND h.is_deleted=0
+        AND c.status=1 AND c.is_deleted=0 AND p.parent_id IS NULL AND p.status=1 AND p.is_deleted=0
+    </insert>
+
+    <insert id="insertSku">
+        INSERT INTO product_sku (id,product_id,sku_code,spec_label,sale_price,list_price,status)
+        VALUES (#{c.sku},#{c.product},CONCAT('draft-',#{c.sku}),#{f.spec},#{f.saleCents},#{f.listCents},0)
+    </insert>
+</mapper>

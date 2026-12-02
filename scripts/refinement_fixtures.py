@@ -12,14 +12,15 @@ import pymysql
 BASE=os.environ.get("DEVMALL_REFINEMENT_BASE","http://127.0.0.1:18082")
 if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[1-9]\d{1,4}",BASE):
     raise SystemExit("Verification requires an isolated loopback API.")
-if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or os.environ.get("DEVMALL_DB_PREFIX")!="refdev":
-    raise SystemExit("Verification writes only to the isolated refdev schemas.")
+PREFIX=os.environ.get("DEVMALL_DB_PREFIX")
+if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or PREFIX not in {"refdev","catqd26"}:
+    raise SystemExit("Verification writes only to the isolated refdev or catalog-QA schemas.")
 
 def mysql(domain):
     if domain not in {"user","product","cart","order","stock","payment","message"}: raise ValueError(domain)
     return pymysql.connect(host="127.0.0.1",port=int(os.environ["DEVMALL_DB_PORT"]),
-        user=f"refdev_{domain}_app",password=os.environ[f"DEVMALL_{domain.upper()}_APP_PASSWORD"],
-        database=f"refdev_{domain}",charset="utf8mb4",autocommit=True)
+        user=f"{PREFIX}_{domain}_app",password=os.environ[f"DEVMALL_{domain.upper()}_APP_PASSWORD"],
+        database=f"{PREFIX}_{domain}",charset="utf8mb4",autocommit=True)
 
 def sql(domain,statement,args=()):
     with mysql(domain) as db, db.cursor() as c:

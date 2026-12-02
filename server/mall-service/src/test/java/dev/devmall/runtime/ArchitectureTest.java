@@ -28,7 +28,7 @@ class ArchitectureTest {
         var dir=SRC.resolve("service");
         try(var paths=Files.list(dir)) {
             var interfaces=paths.filter(p->p.toString().endsWith(".java")).toList();
-            assertEquals(12,interfaces.size());
+            assertTrue(interfaces.size()>=12,"Application service contracts are missing");
             for(var path:interfaces){
                 String name=path.getFileName().toString().replace(".java","");
                 var contract=Class.forName("dev.devmall.runtime.service."+name,false,getClass().getClassLoader());

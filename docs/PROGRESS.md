@@ -28,3 +28,11 @@
 - 本地验证：Maven verify、前端 lint/type-check/build、actionlint、两个 shell 语法检查和 Flyway 不变检查均返回 0。手动启动隔离的 refdev，本地运行 bash scripts/self-operated-smoke.sh，三组脚本均通过：身份/角色、主交易/分页、库存/订单补偿。非 CI 启动器和未授权写入的 fixture 启动器都返回预期的 2。
 - 自审：legacy/single 保持各自的前缀、端口和 GitHub 服务容器；健康检查超时明确失败；不传迁移用户凭据给应用，不改任何发布迁移。
 - GitHub API 在基线合并前返回 0 个 workflow run、0 个 check；本地通过不替代 GitHub 门禁。生产注册与验证码仍是下一批优先项。
+
+## 005 · API-01：自营商品草稿（第 1 批）
+
+- 运营工作台的 Element Plus 表单创建商品和首个规格；默认草稿，SKU 禁售，既不进入公共目录也不初始化库存。库存、发布和商品编辑分批交付。
+- 安全自检：JWT 主体与服务端自营店配置决定归属；请求层与方法层均限制到运营/超管；参数化 MyBatis XML、DTO 字段白名单、IP/账号限流、时间窗口及 nonce。商品、SKU、审计命令单事务提交；消息、支付、AI 不在此批。
+- 边界自检：CatalogDraftServiceTest 含五项；verify_catalog_drafts.py 检查数值、Unicode、二级分类、请求元数据、重复冲突与未授权写；browser_catalog_drafts.cjs 验证丢失成功响应后重试返回同一单据。
+- 越权自检：草稿提交只接收分类 ID，SQL 验证已启用的两级分类和自营店；未登录/顾客/客服不提交，不能指定主体或店铺。公开详情、购物车和既有上下架入口均不接受草稿。
+- 局部验证：Maven 17/17，Vue lint/类型/构建通过；MySQL 8 洁净 DEV 28、PROD 16 项迁移，二次均 0 且校验通过。隔离 API 1000 次并发工作线程提交（29 成功、971 限流）仅写一份商品、SKU 和审计记录；Chrome 回归通过。

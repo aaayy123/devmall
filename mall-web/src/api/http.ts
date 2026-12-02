@@ -77,6 +77,8 @@ const messages: Record<string, string> = {
   SELF_MODIFICATION: '不能修改自己的角色或封禁自己。',
   INVALID_INPUT: '请检查填写内容和数量。',
   INVALID_REQUEST_META: '请求已过期或无效，请重试。',
+  INVALID_DRAFT_CATEGORY: '请选择仍启用的二级分类。',
+  DRAFT_REQUEST_CONFLICT: '本次提交和已接收的请求冲突，请先刷新商品列表确认。',
   INVALID_PAGE: '分页或筛选参数无效。',
   CART_CHANGED: '购物车已有变化，请刷新购物车再确认。若上次提交超时，请先查看我的订单。',
   ORDER_EXPIRED: '订单已超时，请查看订单状态。',
