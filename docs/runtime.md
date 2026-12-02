@@ -27,7 +27,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | dev-support | DevSupport-2026! | 平台客服工作台 |
 | dev-admin | DevAdmin-2026! | 超级管理员后台 |
 
-上述口令是公开开发夹具，不进入前端生产 bundle，也不被 PROD Flyway 导入。注册页可切换「邮箱注册 / 手机号注册」，只填写一种；手机号为中国大陆 11 位号码（可带 `+86`）。只校验格式，当前不发短信或邮件，不作为账户归属证明或找回密码渠道。已有用户名以及上表的 DEV 账号仍可登录。新注册只创建顾客；超级管理员登录后在「用户管理 → 角色分配」授予运营/客服或恢复顾客，修改会撤销对方原有会话。公开注册和普通角色不能创建超级管理员。若从旧前端升级，不会导入 localStorage 模拟购物车、订单和账户。
+上述口令是公开开发夹具，不进入前端生产 bundle，也不被 PROD Flyway 导入。注册页可切换「邮箱注册 / 手机号注册」，只填写一种；手机号为中国大陆 11 位号码（可带 `+86`）。开发环境只校验格式、不发短信或邮件，不作为账户归属证明或找回密码渠道。生产或未明确设为 `DEVMALL_DB_MODE=dev` 时，新账号仅可使用用户名注册；已有联系方式仍可登录。已有用户名以及上表的 DEV 账号仍可登录。新注册只创建顾客；超级管理员登录后在「用户管理 → 角色分配」授予运营/客服或恢复顾客，修改会撤销对方原有会话。公开注册和普通角色不能创建超级管理员。若从旧前端升级，不会导入 localStorage 模拟购物车、订单和账户。
 
 ## API 与资源归属
 
@@ -35,7 +35,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 
 | 功能 | 方法和路径 | 归属检查 |
 |---|---|---|
-| 登录、注册、刷新、登出 | POST /auth/{login,register,refresh,logout} | 刷新摘要关联会话链、限流分区、SameSite/Origin/自定义请求头 |
+| 登录、注册、刷新、登出 | GET /auth/registration-options；POST /auth/{login,register,refresh,logout} | 刷新摘要关联会话链、限流分区、SameSite/Origin/自定义请求头 |
 | 资料与密码 | GET/PATCH /account；POST /account/password | 当前 JWT 主体；资料表单用 Element Plus；邮箱/手机号只返回脱敏值。改密校验版本并撤销会话链 |
 | 地址 | GET/POST /addresses，DELETE /addresses/{id} | user_id+id；AES-GCM 密文，只返回遮罩 |
 | 商品、搜索联想、热词和活动 | GET /catalog?q=、/catalog/products/{id}、/search/hot、/flash-sales | 公共仅上架商品、开放店铺；秒杀目前只展示场次 |

@@ -33,6 +33,8 @@ def stored_contacts(user_id):
 
 
 public, email_user, phone_user, admin = (Client() for _ in range(4))
+options, headers = public.call("/auth/registration-options", with_headers=True)
+assert options == {"channels": ["email", "phone"]} and "no-store" in headers["Cache-Control"]
 for body in ({"email": "invalid@"}, {"phone": "+8612345678901"},
              {"email": "both@example.com", "phone": "13800138000"}):
     assert submit(public, body, 400)["code"] == "INVALID_REGISTER_IDENTIFIER"
