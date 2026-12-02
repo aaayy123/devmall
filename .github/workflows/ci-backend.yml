@@ -3,6 +3,10 @@ on: [push, pull_request]
 permissions: {contents: read}
 jobs:
   backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        commerce: [legacy, single]
     runs-on: ubuntu-latest
     services:
       redis:
@@ -35,8 +39,9 @@ jobs:
         env:
           DEVMALL_IT_MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
           DEVMALL_IT_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+          DEVMALL_IT_COMMERCE_MODE: ${{ matrix.commerce }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: backend-coverage
+          name: backend-coverage-${{ matrix.commerce }}
           path: server/**/target/site/jacoco/
           if-no-files-found: ignore

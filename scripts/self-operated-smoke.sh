@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ "${DEVMALL_DB_PREFIX:-}" != refdev || "${DEVMALL_DB_MODE:-}" != dev ||
+      "${DEVMALL_DB_HOST:-}" != 127.0.0.1 || "${DEVMALL_COMMERCE_MODE:-}" != single ||
+      "${DEVMALL_REFINEMENT_ALLOW_WRITES:-}" != 1 ]]; then
+  echo 'Use the disposable loopback refdev single-store DEV fixture; opt into writes.' >&2
+  exit 2
+fi
+: "${DEVMALL_DB_PORT:?Fixture MySQL port missing}" "${DEVMALL_REFINEMENT_BASE:?Fixture API URL missing}"
+python scripts/verify_contact_accounts.py
+python scripts/verify_self_operated.py
+python scripts/verify_order_recovery.py
