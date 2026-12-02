@@ -18,3 +18,13 @@
 
 - 已确认远程 main 是唯一初始 README 提交。先在独立分支纳入现有 Vue、Java、Flyway、规范和 CI，而不是重新实现已有模块。
 - 三项自审：不提交本机运行数据或凭据；不把 SQL 目录当成独立微服务；不将本地测试通过冒充 GitHub Actions 或生产验收。
+- 基线 `084f0ab` 已推送为 `chore/devmall-audited-baseline`；[PR #1](https://github.com/aaayy123/devmall/pull/1)。GitHub API 回读为打开，暂未列出 workflow 或 check run；没有据此合并或打标签。
+
+## 002 · CI-01：自营集成门禁
+
+- 保留原 legacy 商家集成路径，另设 single job；每个 job 使用自己的 GitHub Actions 服务实例。自营路径依次运行联系方式和角色、购物主链及关单补偿脚本。
+- 自营测试继承原有限流，不调生产默认参数；9 次注册请求保持在 10 次测试窗口配额内。启动未就绪应使 CI 明确失败并保留最近日志。
+- 基线 PR 未合并时以它为依赖分支，不把没有运行记录当作通过。
+- 本地验证：Maven verify、前端 lint/type-check/build、actionlint、两个 shell 语法检查和 Flyway 不变检查均返回 0。手动启动隔离的 refdev，本地运行 bash scripts/self-operated-smoke.sh，三组脚本均通过：身份/角色、主交易/分页、库存/订单补偿。非 CI 启动器和未授权写入的 fixture 启动器都返回预期的 2。
+- 自审：legacy/single 保持各自的前缀、端口和 GitHub 服务容器；健康检查超时明确失败；不传迁移用户凭据给应用，不改任何发布迁移。
+- GitHub API 在基线合并前返回 0 个 workflow run、0 个 check；本地通过不替代 GitHub 门禁。生产注册与验证码仍是下一批优先项。
