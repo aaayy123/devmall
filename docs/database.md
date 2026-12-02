@@ -54,7 +54,7 @@ Get-Content .env | Where-Object { $_ -match '^[A-Z0-9_]+=' } | ForEach-Object {
 }
 $env:MYSQL_ROOT_PASSWORD = Read-Host 'MySQL administrator password' -MaskInput
 $env:DEVMALL_DB_ACTION = 'all'
-mvn -B -q -f deploy/db/runner/pom.xml compile exec:java
+mvn -B -q -f deploy/db/runner/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
 Remove-Item Env:MYSQL_ROOT_PASSWORD -ErrorAction SilentlyContinue
 ```
 

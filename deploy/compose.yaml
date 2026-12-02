@@ -40,7 +40,7 @@ services:
     volumes:
       - ..:/workspace:ro
       - maven_cache:/root/.m2
-    command: ["mvn", "-B", "-q", "-f", "deploy/db/runner/pom.xml", "-Dstage2.build.dir=/tmp/db-runner", "compile", "exec:java"]
+    command: ["mvn", "-B", "-q", "-f", "deploy/db/runner/pom.xml", "-Dstage2.build.dir=/tmp/db-runner", "compile", "org.codehaus.mojo:exec-maven-plugin:3.5.0:java"]
   api:
     profiles: ["runtime"]
     build:

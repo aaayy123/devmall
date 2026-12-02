@@ -12,3 +12,8 @@
 
 - [基线 PR #1](https://github.com/aaayy123/devmall/pull/1) 与 [自营门禁 PR #2](https://github.com/aaayy123/devmall/pull/2) 已创建。机器未安装 gh，已使用授权 Git 凭据和 GitHub 官方 REST API；无需为已发出的 PR 登录或安装客户端。
 - PR #1 的初次状态查询没有返回检查；PR #2 已回读前端成功、legacy/single 后端与迁移正在运行。这些结果不可互相替代。若基线 PR 仍不显示检查，请在 GitHub 查看 Actions 的运行状态和仓库策略；没有调整仓库、分支保护或 Actions 设置。
+
+### 基线新增云端检查
+
+- PR #2 已在四项云端检查通过后合入 PR #1 的基线分支；`main` 未动。
+- PR #1 已运行安全检查：密钥扫描通过；前端依赖扫描发现 GHSA-ghv9-86vm-4v8m，已更新依赖锁定文件并本地复扫。MySQL 8.0.45 镜像报告高危项，记录在 [镜像扫描失败](https://github.com/aaayy123/devmall/actions/runs/46936170015/job/143658334512)；本轮不改扫描阈值、不升级或触碰既有数据库卷。需在新容器/新卷验证官方维护版镜像以及生产升级和回滚。

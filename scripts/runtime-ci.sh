@@ -37,7 +37,7 @@ with pymysql.connect(host="127.0.0.1",port=int(os.environ["DEVMALL_DB_PORT"]),us
             raise RuntimeError("Unexpected CI admin account")
         cur.execute("ALTER USER 'root'@'%%' IDENTIFIED BY %s", (os.environ["MYSQL_ROOT_PASSWORD"],))
 PY
-mvn -B -q -f deploy/db/runner/pom.xml compile exec:java
+mvn -B -q -f deploy/db/runner/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
 unset MYSQL_ROOT_PASSWORD DEVMALL_DB_ACTION
 # The fixture needs its app credentials for DB assertions, not the migration users.
 for key in ${!DEVMALL_@}; do
