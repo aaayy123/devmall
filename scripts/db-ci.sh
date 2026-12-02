@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
+image="$(bash scripts/mysql-ci-image.sh)"
 umask 077
 tmp="$(mktemp -d)"
 container=''
@@ -13,7 +14,7 @@ trap cleanup EXIT
 python scripts/db_env.py --out "$tmp/env"
 set -a; source "$tmp/env"; set +a
 container="$(docker run -d --rm -e MYSQL_ROOT_PASSWORD -e MYSQL_ROOT_HOST=% \
-  -p 127.0.0.1::3306 mysql:8.0.45 --default-time-zone=+00:00 --max-connections=150)"
+  -p 127.0.0.1::3306 "$image" --default-time-zone=+00:00 --max-connections=150)"
 export DEVMALL_DB_PORT="$(docker port "$container" 3306/tcp | awk -F: 'NR==1{print $NF}')"
 export DEVMALL_DB_ACCOUNT_HOST=%
 export DEVMALL_DB_SSL_MODE=DISABLED
