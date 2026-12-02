@@ -1,0 +1,20 @@
+name: Commit Convention
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+permissions: {contents: read}
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python scripts/check_commit.py --title "$PR_TITLE"
+          git log --format=%s "$BASE_SHA..$HEAD_SHA" | while IFS= read -r title; do
+            python scripts/check_commit.py --title "$title" || exit 1
+          done

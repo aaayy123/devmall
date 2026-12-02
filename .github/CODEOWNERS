@@ -1,0 +1,7 @@
+/.github/ @aaayy123
+/server/**/db/** @aaayy123
+/server/devmall-user-service/ @aaayy123
+/server/devmall-gateway/ @aaayy123
+/server/devmall-payment-service/ @aaayy123
+/deploy/db/ @aaayy123
+/scripts/db* @aaayy123

@@ -1,0 +1,34 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: {contents: write, packages: write}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then exit 1; fi
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          repo="${GITHUB_REPOSITORY,,}"
+          shopt -s nullglob
+          dockerfiles=(server/*/Dockerfile)
+          args=()
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease); fi
+          if (( ${#dockerfiles[@]} )); then
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            for dockerfile in "${dockerfiles[@]}"; do
+              dir=$(dirname "$dockerfile"); image="ghcr.io/$repo/$(basename "$dir")"
+              docker build -f "$dockerfile" -t "$image:$TAG" server
+              docker push "$image:$TAG"
+              if [[ "$TAG" != *-* ]]; then docker tag "$image:$TAG" "$image:latest"; docker push "$image:latest"; fi
+            done
+          fi
+          awk -v ver="${TAG#v}" '$0=="## [" ver "]"{show=1; found=1; next} /^## \[/{if(show) exit} show{print} END{if(!found)exit 1}' CHANGELOG.md > release-notes.md
+          git archive --format=zip --output "devmall-$TAG.zip" HEAD
+          gh release create "$TAG" "devmall-$TAG.zip" --verify-tag --title "$TAG" --notes-file release-notes.md "${args[@]}"

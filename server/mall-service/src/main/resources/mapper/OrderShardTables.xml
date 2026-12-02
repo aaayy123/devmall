@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.OrderShardTables">
+    <!-- Fixed physical table names; no request-controlled text substitution. -->
+    <sql id="orderTable">
+        <choose>
+            <when test="shard == 0">order_00</when>
+            <when test="shard == 1">order_01</when>
+            <when test="shard == 2">order_02</when>
+            <when test="shard == 3">order_03</when>
+            <when test="shard == 4">order_04</when>
+            <when test="shard == 5">order_05</when>
+            <when test="shard == 6">order_06</when>
+            <when test="shard == 7">order_07</when>
+            <otherwise>invalid_order_shard</otherwise>
+        </choose>
+    </sql>
+    <sql id="addressTable">
+        <choose>
+            <when test="shard == 0">order_address_snapshot_00</when>
+            <when test="shard == 1">order_address_snapshot_01</when>
+            <when test="shard == 2">order_address_snapshot_02</when>
+            <when test="shard == 3">order_address_snapshot_03</when>
+            <when test="shard == 4">order_address_snapshot_04</when>
+            <when test="shard == 5">order_address_snapshot_05</when>
+            <when test="shard == 6">order_address_snapshot_06</when>
+            <when test="shard == 7">order_address_snapshot_07</when>
+            <otherwise>invalid_order_shard</otherwise>
+        </choose>
+    </sql>
+    <sql id="itemTable">
+        <choose>
+            <when test="shard == 0">order_item_00</when>
+            <when test="shard == 1">order_item_01</when>
+            <when test="shard == 2">order_item_02</when>
+            <when test="shard == 3">order_item_03</when>
+            <when test="shard == 4">order_item_04</when>
+            <when test="shard == 5">order_item_05</when>
+            <when test="shard == 6">order_item_06</when>
+            <when test="shard == 7">order_item_07</when>
+            <otherwise>invalid_order_shard</otherwise>
+        </choose>
+    </sql>
+    <sql id="eventTable">
+        <choose>
+            <when test="shard == 0">order_status_log_00</when>
+            <when test="shard == 1">order_status_log_01</when>
+            <when test="shard == 2">order_status_log_02</when>
+            <when test="shard == 3">order_status_log_03</when>
+            <when test="shard == 4">order_status_log_04</when>
+            <when test="shard == 5">order_status_log_05</when>
+            <when test="shard == 6">order_status_log_06</when>
+            <when test="shard == 7">order_status_log_07</when>
+            <otherwise>invalid_order_shard</otherwise>
+        </choose>
+    </sql>
+</mapper>

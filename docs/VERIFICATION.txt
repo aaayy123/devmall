@@ -1,0 +1,59 @@
+DevMall v0.1.0 / v0.2.0 — 2026-12-01 Asia/Shanghai
+Changed: repository foundation; README startup/plan links; 10 Flyway migration histories, with V2 seed restricted to DEV. Branch remained main at d7ddcd36a2bd10350e86031a6ab5f44470b94779; no git commit, switch, push or tag in the working repository.
+
+MODIFIED_FILE  D:\soft\devmall\README.md
+DIFF_FILE      D:\soft\devmall\.local\stage2-delivery\DEVMALL-v0.1.0-v0.2.0.patch
+VERIFICATION  D:\soft\devmall\docs\VERIFICATION.txt
+ROLLBACK      D:\soft\devmall\.local\stage2-delivery\ROLLBACK.sh
+
+BASELINE
+Input: independent README-only snapshot at D:\soft\devmall\.local\stage2-delivery\snapshot, matching original HEAD README bytes.
+Get-FileHash README.md → E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855 (empty tracked file), exit 0.
+git status --porcelain → empty output, exit 0.
+python scripts/check_migrations.py → [Errno 2] No such file or directory, exit 2 (no migrations in baseline).
+Existing untracked mall-web local build: pnpm --dir mall-web build → ✓ 93 modules transformed; ✓ built in 767ms; exit 0.
+pnpm --dir mall-web lint → $ eslint .; exit 0.
+
+MODIFIED
+Input: workspace D:\soft\devmall, or forward patched checkout at .local/stage2-delivery/fixture (72 source/config/docs files; verification record itself excluded from patch).
+python scripts/check_migrations.py → PASS test_migration_layout; PASS test_schema_structure; exit 0 in both workspace/fixture.
+python scripts/check_migrations.py --base HEAD~1 (isolated snapshot, V1 edited after scratch commit) → Existing migrations changed: server/devmall-user-service/src/main/resources/db/migration/V1__init_schema.sql; exit 1.
+python scripts/check_commit.py --title "feat(db): add staged Flyway migrations" → Conventional title OK; exit 0.
+python scripts/check_commit.py --title "wrong title" → Expected <type>(<scope>): <summary> (max 100 characters).; exit 1.
+.local/tools/actionlint/actionlint.exe -color=false -shellcheck= -pyflakes= → empty output; exit 0.
+git diff --cached --check (forward patch snapshot) → empty output; exit 0.
+Three documented dev passwords checked with bcrypt.checkpw(password, hash) → PASS 3 documented DEV passwords match BCrypt cost 12; exit 0.
+Modified README SHA256: 43E8E0600C1979F07C1341FA2DFE617A60C40017ADC9A52826A10AF8DD7E4E2D.
+
+MYSQL INTEGRATION (MODIFIED)
+Input: isolated native MySQL Community 8.0.45 on 127.0.0.1:50174, Java 21, Maven 3.9.12, Flyway 11.8.2 and Connector/J 8.4.0. No existing local DB service updated. Temporary random credentials (not recorded).
+Get-Content -Raw deploy/db/00-create.sql | mysql --no-defaults --protocol=tcp -h 127.0.0.1 -P 50174 -u root → empty output; exit 0.
+For each pair (dev, stage2d) / (prod, stage2p), exported DEVMALL_DB_MODE and DEVMALL_DB_PREFIX plus temporary credentials and ran:
+  DEVMALL_DB_ACTION=bootstrap, mvn -B -q -f deploy/db/runner/pom.xml compile exec:java → exit 0.
+  python scripts/db_integration.py --drop-empty-ai → PASS removed empty stage2d_ai; next migration exercises JDBC creation (prod: stage2p_ai); exit 0.
+  DEVMALL_DB_ACTION=migrate, same Maven command:
+    MIGRATE dev user applied=2 ... MIGRATE dev ai applied=2 (10/10);
+    MIGRATE prod user applied=1 ... MIGRATE prod ai applied=1 (10/10); exit 0 each.
+  DEVMALL_DB_ACTION=grant, same Maven command → exit 0.
+  DEVMALL_DB_ACTION=migrate, same Maven command → MIGRATE dev user applied=0 ... MIGRATE dev ai applied=0 (10/10); same prod; exit 0 each.
+  DEVMALL_DB_ACTION=validate, same Maven command → VALIDATE dev user OK ... VALIDATE dev ai OK (10/10); same prod; exit 0 each. Final unprivileged validate summarized below.
+  python scripts/db_integration.py → these literal lines for DEV and PROD (prod replaces dev); exit 0 each:
+    PASS dev test_history_and_accounts
+    PASS dev test_seed_and_scoped_sql
+    PASS dev test_constraints_and_shards
+    PASS dev test_1000_stock_last_unit_and_single_release
+    PASS dev test_1000_only_one_order_claim_and_close_or_pay
+    PASS dev test_1000_coupon_single_claim_lock_release
+
+ROLLBACK
+Input: .local/stage2-delivery/fixture, independent checkout with rollback marker and 72-file patch already applied, no app data.
+D:\soft\Git\bin\bash.exe -c 'chmod +x .local/stage2-delivery/ROLLBACK.sh && test -x .local/stage2-delivery/ROLLBACK.sh && .local/stage2-delivery/ROLLBACK.sh' → ROLLBACK fixture: reverse applied; exit 0.
+Get-FileHash README.md (fixture) → E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855.
+git status --porcelain (fixture) → empty output, exit 0.
+python scripts/check_migrations.py (fixture) → [Errno 2] No such file or directory; exit 2, restored baseline behavior.
+Active repository README still has modified hash above. This is source rollback, not a live data rollback; data recovery instructions are in docs/rollback/v0.2.0.md.
+
+NOT EXECUTED: Docker Compose, GitHub hosted AI/CI/security scans or HTTP/service tests. Each simulated race submits 1,000 operations against 24 active DB workers; not an HTTP load test. No tag/release or PR created.
+FINAL dev validate_count=10 exit=0
+FINAL prod validate_count=10 exit=0
+Final validate ran with MYSQL_ROOT_PASSWORD unset.

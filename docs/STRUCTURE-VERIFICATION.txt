@@ -1,0 +1,50 @@
+DevMall 自营增量及后端分层验证 — 2026-12-01 (Asia/Shanghai)
+Git 仍在 main / d7ddcd3；没有提交、推送或改动参考工程 cloud3-nacos。
+改动：控制器/业务/数据/映射与配置分包；保留自营、交易与分页增量。
+MODIFIED_FILE D:\soft\devmall\README.md
+DIFF_FILE D:\soft\devmall\.local\structure-delivery\devmall-structure.patch
+VERIFICATION D:\soft\devmall\docs\STRUCTURE-VERIFICATION.txt
+ROLLBACK D:\soft\devmall\.local\structure-delivery\ROLLBACK.sh
+
+BASELINE
+Input: 当前增量前的实际工作区源码快照，不是只有 README 的 HEAD。
+pnpm --dir mall-web build → ✓ built in 992ms；退出 0。
+GET http://127.0.0.1:18080/api/v1/catalog/products?q=fixture → HTTP 404。
+原工作区 README SHA256 EA695011DCE625E55BA832B7B3B800D98720A2AC9C904917B048D94B0188B666。
+记录 21 份既有 Flyway 文件 SHA256；未修改任何一份。
+
+MODIFIED
+Input: JDK 21，隔离原生 MySQL/Redis，HTTP 测试用 refdev:18082，浏览器预览 15173→18080。
+mvn -B -q -f server/pom.xml clean verify → 退出 0；ContractsTest 4 条、ArchitectureTest 2 条，均无失败。
+pnpm --dir mall-web lint → $ eslint .；退出 0。
+pnpm --dir mall-web build → ✓ built in 999ms；退出 0。
+python scripts/check_migrations.py → PASS test_migration_layout；PASS test_schema_structure；退出 0。
+python .local/refinement-delivery/services.py migrate devrun → user=1、product=2、stock=1、cart=1、order=1；其余 0，退出 0。
+python .local/refinement-delivery/services.py migrate refdev / refprod → 在隔离库应用增量（生产未加载 DEV V3/V4）；各退出 0。
+python scripts/verify_self_operated.py（显式许可的 refdev 测试前缀）→ 退出 0：
+PASS single-store scope; old external shop hidden; staff roles isolated
+PASS guest merge idempotent, rejects inactive/out-of-store SKU, selection is owner-scoped
+PASS address CRUD/default fallback, masked PII, customer/support chat and staff revocation
+PASS simulated failure remains payable; ops shipment; receipt and order timeline
+PASS search finds product beyond old cap; brand/price cursor returns 105 products without duplicates
+PASS 51st order visible; scope preserved; admin totals independent of page cap
+python scripts/verify_order_recovery.py（同上）→ 退出 0：
+PASS checkout replay and lost cleanup acknowledgement preserve same-quantity re-add
+PASS expiry after stock commit and before READY releases stock exactly once
+PASS expired PREPARE without reservation closes without creating stock movement
+node scripts/browser_smoke.cjs（本机 Chrome/Playwright，预览 15173）→ 退出 0：
+PASS Chrome: rotating storefront, local guest cart and login merge, buyer→operator→buyer fulfillment, admin order, route guard
+python .local/structure-delivery/export.py → PATCH 76 entries, preserved 21 migrations，退出 0；补丁通过 git diff --cached --check。
+当前 README SHA256 39E8722E9AD4482E16C638A8F099BCBBC825E48EE9DD8A8622E72706F52F08E9。
+
+ROLLBACK
+Input: .local/structure-delivery/fixture，先正向应用补丁的独立 Git 夹具。
+D:\soft\Git\bin\bash.exe -c 'chmod +x .local/structure-delivery/ROLLBACK.sh && test -x .local/structure-delivery/ROLLBACK.sh && .local/structure-delivery/ROLLBACK.sh' →
+Structure fixture: source rollback applied；退出 0。
+git -C .local/structure-delivery/fixture -c core.autocrlf=false status --porcelain → 空；退出 0。
+README SHA256 恢复 EA695011DCE625E55BA832B7B3B800D98720A2AC9C904917B048D94B0188B666。
+Test-Path 夹具中旧 OrderApi.java → True；前序平铺结构恢复。实项目继续保留分层代码，没有回滚数据库。
+
+未运行 Docker 或 GitHub Actions。未交付项和权限说明见 self-operated.md 与 backend-structure.md。
+
+补充：python .local/db-runtime/test-db.py → 退出 0。DEV 和 PROD 均通过 test_history_and_accounts、test_seed_and_scoped_sql、test_constraints_and_shards 及 3 个 1000 提交的数据库并发合同测试。

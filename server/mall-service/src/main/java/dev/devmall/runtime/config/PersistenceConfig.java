@@ -1,0 +1,29 @@
+package dev.devmall.runtime.config;
+
+import dev.devmall.runtime.mapper.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Configuration(proxyBeanMethods=false)
+class PersistenceConfig {
+    @Bean TransactionTemplate userTx(DomainDatabase db){ return db.transactions("user"); }
+    @Bean TransactionTemplate cartTx(DomainDatabase db){ return db.transactions("cart"); }
+    @Bean TransactionTemplate stockTx(DomainDatabase db){ return db.transactions("stock"); }
+    @Bean TransactionTemplate paymentTx(DomainDatabase db){ return db.transactions("payment"); }
+    @Bean AccountMapper accountMapper(DomainDatabase db){ return db.mapper("user",AccountMapper.class); }
+    @Bean TransactionTemplate messageTx(DomainDatabase db){ return db.transactions("message"); }
+    @Bean MessageMapper messageMapper(DomainDatabase db){ return db.mapper("message",MessageMapper.class); }
+    @Bean FavoriteMapper favoriteMapper(DomainDatabase db){ return db.mapper("user",FavoriteMapper.class); }
+    @Bean AddressMapper addressMapper(DomainDatabase db){ return db.mapper("user",AddressMapper.class); }
+    @Bean CartMapper cartMapper(DomainDatabase db){ return db.mapper("cart",CartMapper.class); }
+    @Bean StockMapper stockMapper(DomainDatabase db){ return db.mapper("stock",StockMapper.class); }
+    @Bean TransactionTemplate orderTx(DomainDatabase db){ return db.transactions("order"); }
+    @Bean OrderReadMapper orderReadMapper(DomainDatabase db){ return db.mapper("order",OrderReadMapper.class); }
+    @Bean OrderWriteMapper orderWriteMapper(DomainDatabase db){ return db.mapper("order",OrderWriteMapper.class); }
+    @Bean CartCleanupMapper cartCleanupMapper(DomainDatabase db){ return db.mapper("order",CartCleanupMapper.class); }
+    @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
+    @Bean SearchMapper searchMapper(DomainDatabase db){ return db.mapper("search",SearchMapper.class); }
+    @Bean PromotionMapper promotionMapper(DomainDatabase db){ return db.mapper("promotion",PromotionMapper.class); }
+    @Bean PaymentMapper paymentMapper(DomainDatabase db){ return db.mapper("payment",PaymentMapper.class); }
+}

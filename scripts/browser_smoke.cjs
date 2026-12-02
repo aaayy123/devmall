@@ -1,0 +1,75 @@
+/* Run against isolated DEV only. Playwright installed outside the production dependency tree. */
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const {createRequire}=require('node:module')
+const base=process.env.DEVMALL_BROWSER_BASE || 'http://127.0.0.1:15173'
+if(!/^http:\/\/(?:127\.0\.0\.1|localhost):[1-9]\d{1,4}$/.test(base)
+    || process.env.DEVMALL_SMOKE_ALLOW_WRITES !== '1') throw Error('Use only the isolated DEV runtime')
+const local=process.env.DEVMALL_PLAYWRIGHT_HOME || '.local/runtime-delivery/browser'
+const {chromium}=createRequire(path.resolve(local,'package.json'))('playwright')
+const executablePath=process.env.DEVMALL_CHROME || undefined
+const origin=base+'/'
+async function main(){
+  const browser=await chromium.launch({executablePath,headless:true})
+  const errors=[]
+  try{
+    const buyer=await browser.newPage({viewport:{width:1440,height:920}})
+    const operator=await browser.newPage()
+    const admin=await browser.newPage()
+    for(const page of [buyer,operator,admin]) page.on('pageerror',e=>errors.push(e.message))
+    const waitText=(page,text)=>page.getByText(text,{exact:true}).first().waitFor()
+    async function login(page,username,password,url){
+      await page.locator('#auth-username').fill(username)
+      await page.locator('#auth-password').fill(password)
+      await page.getByRole('button',{name:'登录',exact:true}).click()
+      await page.waitForURL(url)
+    }
+    await buyer.goto(origin)
+    await buyer.locator('.product-card').first().waitFor()
+    assert.ok(await buyer.locator('.product-card').count()>=4)
+    await buyer.locator('.feature-slide h1').first().waitFor()
+    const title=await buyer.locator('.feature-slide h1').first().textContent()
+    await buyer.waitForFunction((initial)=>{
+      const active=document.querySelector('.feature-slide:not([aria-hidden="true"]) h1')
+      return active && active.textContent!==initial
+    },title,{timeout:12000})
+    await buyer.locator('.product-card').first().getByRole('button',{name:'加入购物车'}).click()
+    await buyer.getByRole('link',{name:'购物车',exact:true}).click()
+    await buyer.waitForURL('**/cart')
+    await buyer.getByText('游客购物车已暂存在此浏览器，登录后自动合并。',{exact:true}).waitFor()
+    await buyer.reload()
+    await buyer.getByRole('link',{name:'去结算'}).click()
+    await buyer.waitForURL('**/login?**')
+    await login(buyer,'dev-buyer','DevBuyer-2026!','**/checkout')
+    await buyer.getByRole('button',{name:'添加地址'}).click()
+    await buyer.getByLabel('收件人',{exact:true}).fill('浏览器测试')
+    await buyer.getByLabel('电话',{exact:true}).fill('15500000001')
+    await buyer.getByLabel('详细地址',{exact:true}).fill('测试省测试市开发测试路二号')
+    await buyer.getByRole('button',{name:'保存地址'}).click()
+    await buyer.getByRole('button',{name:'提交订单'}).click()
+    await buyer.waitForURL('**/orders/*')
+    const orderUrl=buyer.url()
+    const orderId=orderUrl.split('/').at(-1)
+    await buyer.getByRole('button',{name:'沙箱支付（不扣款）'}).click()
+    await waitText(buyer,'待发货')
+    await operator.goto(origin+'login')
+    await login(operator,'dev-operator','DevOperator-2026!','**/operations')
+    await operator.getByRole('button',{name:'订单查询',exact:true}).click()
+    const row=operator.locator('article.staff-row').filter({hasText:orderId})
+    await row.getByRole('button',{name:'确认发货'}).click()
+    await row.getByText('已发货',{exact:false}).waitFor()
+    await buyer.reload()
+    await buyer.getByRole('button',{name:'确认收货'}).click()
+    await waitText(buyer,'已完成')
+    await admin.goto(origin+'login')
+    await login(admin,'dev-admin','DevAdmin-2026!','**/admin')
+    await admin.getByRole('link',{name:'全站订单',exact:true}).click()
+    await admin.waitForURL('**/admin/orders')
+    await admin.getByText(orderId,{exact:false}).first().waitFor()
+    await buyer.goto(origin+'admin')
+    await buyer.waitForURL(origin)
+    assert.deepEqual(errors,[])
+    console.log('PASS Chrome: rotating storefront, local guest cart and login merge, buyer→operator→buyer fulfillment, admin order, route guard')
+  } finally {await browser.close()}
+}
+main().catch(error=>{console.error(error.message); process.exitCode=1})

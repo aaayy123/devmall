@@ -1,0 +1,7 @@
+name: Bug 报告
+description: 报告非安全缺陷
+labels: ["type:bug"]
+body:
+  - type: textarea
+    attributes: {label: 环境、复现步骤和实际/预期结果}
+    validations: {required: true}

@@ -1,0 +1,8 @@
+commit-msg:
+  commands:
+    conventional:
+      run: python scripts/check_commit.py --file {1}
+pre-commit:
+  commands:
+    secrets:
+      run: gitleaks git --pre-commit --staged --redact .

@@ -1,0 +1,80 @@
+name: devmall
+services:
+  mysql:
+    image: mysql:8.0.45
+    command: ["--default-time-zone=+00:00", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a generated password in .env}
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "127.0.0.1:${DEVMALL_DB_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/00-create.sql:/docker-entrypoint-initdb.d/00-devmall.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7.4.7
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${DEVMALL_REDIS_PORT:-6380}:6379"
+    volumes: [redis_data:/data]
+  migrate:
+    image: maven:3.9.11-eclipse-temurin-21
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file: ["../.env"]
+    environment:
+      DEVMALL_DB_HOST: mysql
+      DEVMALL_DB_PORT: "3306"
+      DEVMALL_DB_SSL_MODE: DISABLED
+      DEVMALL_DB_ACCOUNT_HOST: "%"
+      DEVMALL_DB_ACTION: all
+      DEVMALL_DB_MODE: ${DEVMALL_DB_MODE:-dev}
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace:ro
+      - maven_cache:/root/.m2
+    command: ["mvn", "-B", "-q", "-f", "deploy/db/runner/pom.xml", "-Dstage2.build.dir=/tmp/db-runner", "compile", "exec:java"]
+  api:
+    profiles: ["runtime"]
+    build:
+      context: ../server
+      dockerfile: mall-service/Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+    environment:
+      DEVMALL_HTTP_BIND: "0.0.0.0"
+      DEVMALL_DB_HOST: mysql
+      DEVMALL_DB_PORT: "3306"
+      DEVMALL_DB_SSL_MODE: DISABLED
+      DEVMALL_LOCAL_CONTAINER: "true"
+      DEVMALL_REDIS_HOST: redis
+      DEVMALL_COOKIE_SECURE: "false"
+      DEVMALL_DB_MODE: ${DEVMALL_DB_MODE:-dev}
+      DEVMALL_DEMO_PAYMENT: ${DEVMALL_DEMO_PAYMENT:-false}
+      DEVMALL_JWT_KEY: ${DEVMALL_JWT_KEY:-}
+      DEVMALL_DATA_KEY: ${DEVMALL_DATA_KEY:-}
+      DEVMALL_USER_APP_PASSWORD: ${DEVMALL_USER_APP_PASSWORD:-}
+      DEVMALL_PRODUCT_APP_PASSWORD: ${DEVMALL_PRODUCT_APP_PASSWORD:-}
+      DEVMALL_STOCK_APP_PASSWORD: ${DEVMALL_STOCK_APP_PASSWORD:-}
+      DEVMALL_CART_APP_PASSWORD: ${DEVMALL_CART_APP_PASSWORD:-}
+      DEVMALL_ORDER_APP_PASSWORD: ${DEVMALL_ORDER_APP_PASSWORD:-}
+      DEVMALL_PAYMENT_APP_PASSWORD: ${DEVMALL_PAYMENT_APP_PASSWORD:-}
+      DEVMALL_PROMOTION_APP_PASSWORD: ${DEVMALL_PROMOTION_APP_PASSWORD:-}
+      DEVMALL_SEARCH_APP_PASSWORD: ${DEVMALL_SEARCH_APP_PASSWORD:-}
+      DEVMALL_MESSAGE_APP_PASSWORD: ${DEVMALL_MESSAGE_APP_PASSWORD:-}
+      DEVMALL_AI_APP_PASSWORD: ${DEVMALL_AI_APP_PASSWORD:-}
+    ports: ["127.0.0.1:${DEVMALL_HTTP_PORT:-8080}:8080"]
+volumes:
+  mysql_data:
+  redis_data:
+  maven_cache:

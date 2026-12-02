@@ -1,0 +1,51 @@
+DevMall local runtime verification — 2026-12-01 Asia/Shanghai
+Repository: D:\soft\devmall
+Branch/HEAD unchanged: main / d7ddcd3. No commit, push, tag, or changes to the user's existing dev server or database instances.
+Changed fields: README runtime link; frontend mock stores → API; new Spring Boot runtime and order phase migration. Workspace deliverables remain changed.
+MODIFIED_FILE D:\soft\devmall\README.md
+DIFF_FILE D:\soft\devmall\.local\runtime-delivery\devmall-runtime.patch
+VERIFICATION D:\soft\devmall\docs\RUNTIME-VERIFICATION.txt
+ROLLBACK D:\soft\devmall\.local\runtime-delivery\ROLLBACK.sh
+
+BASELINE
+Input: pre-change working tree (not the bare Git HEAD, which had untracked frontend/migration work).
+pnpm --dir mall-web build → ✓ 93 modules transformed; ✓ built in 825ms; exit 0.
+Test-Path server/pom.xml → False; backend reactor did not exist.
+Get-FileHash README.md → 43E8E0600C1979F07C1341FA2DFE617A60C40017ADC9A52826A10AF8DD7E4E2D.
+Snapshots include SHA256 of the 20 pre-existing V1/V2 files and an independent copy of changed frontend sources.
+
+MODIFIED
+Input: final workspace, Java 21 / Maven, Node + pnpm, isolated local MySQL 8.0.45 (50176), Redis (50177), API (18080) and Vite preview (15173). No hosted Docker/GitHub Actions or production payment validation.
+mvn -B -f server/pom.xml clean verify '-Pci,concurrency' → Tests run: 4, Failures: 0, Errors: 0, Skipped: 0; BUILD SUCCESS; exit 0.
+pnpm --dir mall-web lint → $ eslint .; exit 0.
+pnpm --dir mall-web build → ✓ built in 1.51s; exit 0.
+python scripts/check_migrations.py → PASS test_migration_layout; PASS test_schema_structure; exit 0.
+.local/tools/actionlint/actionlint.exe -color=false -shellcheck= -pyflakes= → empty output, exit 0.
+python .local/db-runtime/test-db.py → MIGRATE dev order applied=3; MIGRATE prod order applied=2; all other domains dev=2 / prod=1. For both modes: PASS test_history_and_accounts; PASS test_seed_and_scoped_sql; PASS test_constraints_and_shards; PASS test_1000_stock_last_unit_and_single_release; PASS test_1000_only_one_order_claim_and_close_or_pay; PASS test_1000_coupon_single_claim_lock_release. Exit 0.
+With DEVMALL_SMOKE_ALLOW_WRITES=1 and localhost fixture:
+  python scripts/runtime_smoke.py → exit 0:
+    PASS anonymous navigation contract, unified login errors and three-role authorization
+    PASS cart and address isolation, idempotent checkout, sandbox payment, shipping, delivery and cancellation
+    PASS persisted customer/merchant chat, favorites and notification ownership
+    PASS refresh rotation and reuse revocation, ban, password change and logout invalidate existing access
+  node scripts/browser_smoke.cjs → exit 0 (Chrome executable selected, Playwright 1.58.2):
+    PASS Chrome: database storefront, rotating banners, guest login redirect, customer→merchant→customer fulfillment, admin order, route guard
+  python scripts/runtime_race.py → exit 0 (1,000 submissions each; 24 HTTP workers, expected rate limiting):
+    PASS 1000 checkout submissions: one order, HTTP status counts={200: 30, 429: 970}
+    PASS 1000 pay/cancel submissions: one terminal branch 20, HTTP status counts={200: 25, 409: 25, 429: 950}
+  python .local/db-runtime/order-persistence.py save → PERSISTENCE before 3 orders; exit 0.
+  Stop and restart only the test API with the same isolated MySQL, then python .local/db-runtime/order-persistence.py check →
+    PASS backend restart: persisted order count and final statuses identical: 3; exit 0.
+python .local/runtime-delivery/export.py → MODIFIED patch 65 files; all 20 initial SQL hashes match; exit 0. git diff --cached --check in patch scratch succeeded.
+Modified README SHA256: EA695011DCE625E55BA832B7B3B800D98720A2AC9C904917B048D94B0188B666.
+
+ROLLBACK
+Input: the separately initialized test checkout .local/runtime-delivery/fixture, after forward applying the runtime patch.
+D:\soft\Git\bin\bash.exe -c 'chmod +x .local/runtime-delivery/ROLLBACK.sh && test -x .local/runtime-delivery/ROLLBACK.sh && .local/runtime-delivery/ROLLBACK.sh' →
+Runtime fixture: source rollback applied; exit 0.
+git -C .local/runtime-delivery/fixture status --porcelain → empty output, exit 0.
+Get-FileHash README.md (fixture) → 43E8E0600C1979F07C1341FA2DFE617A60C40017ADC9A52826A10AF8DD7E4E2D.
+Test-Path (fixture/server/pom.xml) → False, original layout restored. No database rollback was applied.
+Workspace retains the modified README and runtime sources. Verification record is not part of its own diff.
+
+Open production items: independent Spring Cloud gateway/service deployment, MyBatis-Plus/ShardingSphere/MQ integration, real payment/compensation, full promotions/flash sales/STOMP, Spring AI/RAG, production security/rollout. See docs/runtime-checks.md.

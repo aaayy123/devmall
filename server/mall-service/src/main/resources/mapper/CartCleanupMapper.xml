@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CartCleanupMapper">
+    <resultMap id="Task" type="dev.devmall.runtime.mapper.CartCleanupMapper$Task">
+        <constructor>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="quantity" javaType="_int"/>
+            <arg column="cart_version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="enqueue">
+        INSERT INTO order_cart_cleanup(order_id,user_id,sku_id,quantity,cart_version)
+        VALUES(#{order},#{user},#{sku},#{quantity},#{version})
+    </insert>
+
+    <select id="readyForOrder" resultMap="Task">
+        SELECT t.order_id,t.user_id,t.sku_id,t.quantity,t.cart_version
+        FROM order_cart_cleanup t JOIN order_flow f ON f.order_id=t.order_id AND f.user_id=t.user_id
+        WHERE t.completed=0 AND t.retry_at&lt;=UTC_TIMESTAMP(3) AND f.phase IN (1,2,4)
+        AND t.order_id=#{order} AND t.user_id=#{user}
+        ORDER BY t.retry_at,t.order_id,t.sku_id LIMIT 40
+    </select>
+
+    <select id="readyForPoll" resultMap="Task">
+        SELECT t.order_id,t.user_id,t.sku_id,t.quantity,t.cart_version
+        FROM order_cart_cleanup t JOIN order_flow f ON f.order_id=t.order_id AND f.user_id=t.user_id
+        WHERE t.completed=0 AND t.retry_at&lt;=UTC_TIMESTAMP(3) AND f.phase IN (1,2,4)
+        ORDER BY t.retry_at,t.order_id,t.sku_id LIMIT 40
+    </select>
+
+    <update id="claim">
+        UPDATE order_cart_cleanup t JOIN order_flow f ON f.order_id=t.order_id AND f.user_id=t.user_id
+        SET t.retry_at=UTC_TIMESTAMP(3)+INTERVAL 15 SECOND
+        WHERE t.order_id=#{task.order} AND t.user_id=#{task.user} AND t.sku_id=#{task.sku} AND t.completed=0
+        AND t.retry_at&lt;=UTC_TIMESTAMP(3) AND f.phase IN (1,2,4)
+    </update>
+
+    <update id="complete">
+        UPDATE order_cart_cleanup SET completed=1 WHERE order_id=#{task.order} AND user_id=#{task.user} AND sku_id=#{task.sku}
+    </update>
+</mapper>

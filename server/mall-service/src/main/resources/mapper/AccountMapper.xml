@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.AccountMapper">
+    <sql id="account">
+        SELECT u.id,u.username,u.nickname,u.password_hash,u.status,u.token_version,u.create_time,u.email_cipher,u.phone_cipher,
+            (SELECT r.code FROM user_role ur JOIN role r ON r.id=ur.role_id
+ WHERE ur.user_id=u.id AND r.code IN ('SUPER_ADMIN','OPERATOR','SUPPORT','MERCHANT','CUSTOMER')
+ ORDER BY FIELD(r.code,'SUPER_ADMIN','OPERATOR','SUPPORT','MERCHANT','CUSTOMER'),r.id LIMIT 1) AS role_code
+        FROM user u WHERE u.is_deleted=0
+    </sql>
+    <resultMap id="User" type="dev.devmall.runtime.mapper.AccountMapper$User">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="username" javaType="string"/>
+            <arg column="nickname" javaType="string"/>
+            <arg column="password_hash" javaType="string"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="token_version" javaType="_long"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="role_code" javaType="string"/>
+            <arg column="email_cipher" javaType="_byte[]"/>
+            <arg column="phone_cipher" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="UserSummary" type="dev.devmall.runtime.mapper.AccountMapper$UserSummary">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="username" javaType="string"/>
+            <arg column="nickname" javaType="string"/>
+            <arg column="role_code" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="email_cipher" javaType="_byte[]"/>
+            <arg column="phone_cipher" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Session" type="dev.devmall.runtime.mapper.AccountMapper$Session">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="family_id" javaType="_long"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="expires_at" javaType="java.sql.Timestamp"/>
+            <arg column="live" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findById" resultMap="User">
+        <include refid="account"/> AND u.id=#{id}
+    </select>
+
+    <select id="findByUsername" resultMap="User">
+        <include refid="account"/> AND u.username=#{username} AND u.email_cipher IS NULL AND u.phone_cipher IS NULL
+    </select>
+
+    <select id="findByEmail" resultMap="User">
+        <include refid="account"/> AND u.email_lookup=#{lookup}
+    </select>
+
+    <select id="findByPhone" resultMap="User">
+        <include refid="account"/> AND u.phone_lookup=#{lookup}
+    </select>
+
+    <insert id="recordLogin">
+        INSERT INTO user_login_log(id,user_id,ip_hash,status,reason_code)
+        VALUES(#{id},#{user,jdbcType=BIGINT},#{ipHash},#{status},#{reason})
+    </insert>
+
+    <insert id="ensureCustomerRole">
+        INSERT INTO role(id,code,name) VALUES(810000000000001001,'CUSTOMER','顾客') ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <insert id="register">
+        INSERT INTO user(id,username,password_hash,nickname,status,token_version,email_cipher,email_lookup,phone_cipher,phone_lookup,key_version)
+        VALUES(#{id},#{username},#{hash},#{name},1,0,
+               #{contact.emailCipher,jdbcType=VARBINARY},#{contact.emailLookup,jdbcType=BINARY},
+               #{contact.phoneCipher,jdbcType=VARBINARY},#{contact.phoneLookup,jdbcType=BINARY},
+               #{contact.keyVersion,jdbcType=VARCHAR})
+    </insert>
+
+    <insert id="assignRole">
+        INSERT INTO user_role(user_id,role_id) SELECT #{user},id FROM role WHERE code=#{role}
+    </insert>
+
+    <select id="lockUser" resultType="long">
+        SELECT id FROM user WHERE id=#{user} FOR UPDATE
+    </select>
+
+    <insert id="createFamily">
+        INSERT INTO refresh_token_family(id,user_id,status,expires_at) VALUES(#{family},#{user},0,#{expiresAt})
+    </insert>
+
+    <insert id="createToken">
+        INSERT INTO refresh_token(id,user_id,family_id,token_hash,status,expires_at)
+        VALUES(#{id},#{user},#{family},#{hash},0,#{expiresAt})
+    </insert>
+
+    <update id="rename">
+        UPDATE user SET nickname=#{name} WHERE id=#{user} AND status=1
+    </update>
+
+    <select id="lockSession" resultMap="Session">
+        SELECT t.id,t.user_id,t.family_id,t.status,f.expires_at,(f.status=0 AND f.expires_at&gt;UTC_TIMESTAMP(3)) AS live
+        FROM refresh_token t JOIN refresh_token_family f ON f.id=t.family_id AND f.user_id=t.user_id
+        WHERE t.token_hash=#{hash} FOR UPDATE
+    </select>
+
+    <update id="revokeFamily">
+        UPDATE refresh_token_family SET status=1 WHERE id=#{family}
+    </update>
+
+    <update id="consumeToken">
+        UPDATE refresh_token SET status=1,used_at=UTC_TIMESTAMP(3) WHERE id=#{id}
+    </update>
+
+    <insert id="rotateToken">
+        INSERT INTO refresh_token(id,user_id,family_id,parent_id,token_hash,status,expires_at)
+        VALUES(#{id},#{user},#{family},#{parent},#{hash},0,#{expiresAt})
+    </insert>
+
+    <update id="revokeOwnedFamily">
+        UPDATE refresh_token_family SET status=1 WHERE id=#{family} AND user_id=#{user}
+    </update>
+
+    <update id="revokeByToken">
+        UPDATE refresh_token_family f JOIN refresh_token t ON t.family_id=f.id AND t.user_id=f.user_id
+        SET f.status=1 WHERE t.token_hash=#{hash} AND f.status=0
+    </update>
+
+    <select id="activeFamily" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM refresh_token_family f JOIN user u ON u.id=f.user_id
+        WHERE f.id=#{family} AND f.user_id=#{user} AND f.status=0 AND f.expires_at&gt;UTC_TIMESTAMP(3)
+            AND u.is_deleted=0 AND u.status=1 AND u.token_version=#{version})
+    </select>
+
+    <update id="changePassword">
+        UPDATE user SET password_hash=#{hash},token_version=token_version+1,version=version+1
+        WHERE id=#{user} AND token_version=#{version} AND status=1
+    </update>
+
+    <update id="revokeUserFamilies">
+        UPDATE refresh_token_family SET status=1 WHERE user_id=#{user} AND status=0
+    </update>
+
+    <select id="users" resultMap="UserSummary">
+        SELECT id,username,nickname,status,create_time,email_cipher,phone_cipher,(SELECT r.code FROM user_role ur JOIN role r ON r.id=ur.role_id
+         WHERE ur.user_id=u.id AND r.code IN ('SUPER_ADMIN','OPERATOR','SUPPORT','MERCHANT','CUSTOMER')
+         ORDER BY FIELD(r.code,'SUPER_ADMIN','OPERATOR','SUPPORT','MERCHANT','CUSTOMER'),r.id LIMIT 1) AS role_code
+        FROM user u WHERE is_deleted=0 ORDER BY id DESC LIMIT 100
+    </select>
+
+    <select id="lockManageableUser" resultType="long">
+        SELECT id FROM user WHERE id=#{user} AND is_deleted=0 AND status IN (0,1) FOR UPDATE
+    </select>
+
+    <select id="isSuperAdmin" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM user_role ur JOIN role r ON r.id=ur.role_id
+        WHERE ur.user_id=#{user} AND r.code='SUPER_ADMIN')
+    </select>
+
+    <insert id="ensureStaffRole">
+        INSERT INTO role(id,code,name) VALUES(#{id},#{role},#{label}) ON DUPLICATE KEY UPDATE id=id
+    </insert>
+
+    <delete id="deleteRoles">
+        DELETE FROM user_role WHERE user_id=#{user}
+    </delete>
+
+    <update id="invalidateTokens">
+        UPDATE user SET token_version=token_version+1,version=version+1 WHERE id=#{user}
+    </update>
+
+    <insert id="audit">
+        INSERT INTO admin_audit_log(id,actor_user_id,action,resource_type,resource_id,trace_id,status)
+        VALUES(#{id},#{actor},#{action},'USER',#{user},#{traceId},1)
+    </insert>
+
+    <update id="setUserStatus">
+        UPDATE user SET status=#{status},token_version=token_version+1,version=version+1
+        WHERE id=#{user} AND is_deleted=0 AND status IN (0,1)
+    </update>
+
+    <select id="probe" resultType="int">
+        SELECT 1 FROM role LIMIT 1
+    </select>
+
+    <select id="countUsers" resultType="_long">
+        SELECT COUNT(*) FROM user WHERE is_deleted=0
+    </select>
+</mapper>

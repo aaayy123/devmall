@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.OrderReadMapper">
+    <resultMap id="AddressSnapshot" type="dev.devmall.runtime.dto.AddressSnapshot">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="receiver_cipher" javaType="_byte[]"/>
+            <arg column="phone_cipher" javaType="_byte[]"/>
+            <arg column="address_cipher" javaType="_byte[]"/>
+            <arg column="key_version" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Header" type="dev.devmall.runtime.mapper.OrderReadMapper$Header">
+        <constructor>
+            <arg column="id" javaType="string"/>
+            <arg column="shop_id" javaType="string"/>
+            <arg column="user_id" javaType="string"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="phase" javaType="_int"/>
+            <arg column="failure_code" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="expires_at" javaType="java.sql.Timestamp"/>
+            <arg column="payable_amount" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Line" type="dev.devmall.runtime.mapper.OrderReadMapper$Line">
+        <constructor>
+            <arg column="order_id" javaType="string"/>
+            <arg column="product_id" javaType="string"/>
+            <arg column="sku_id" javaType="string"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="sku_label" javaType="string"/>
+            <arg column="sale_price" javaType="_long"/>
+            <arg column="quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="ReservationLine" type="dev.devmall.runtime.mapper.OrderReadMapper$ReservationLine">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="quantity" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="StatusEvent" type="dev.devmall.runtime.mapper.OrderReadMapper$StatusEvent">
+        <constructor>
+            <arg column="status" javaType="_int"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="ShopCount" type="dev.devmall.runtime.mapper.OrderReadMapper$ShopCount">
+        <constructor>
+            <arg column="shop_id" javaType="string"/>
+            <arg column="total" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="belongsTo" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM order_locator WHERE order_id=#{order} AND user_id=#{user})
+    </select>
+
+    <select id="locateShop" resultType="long">
+        SELECT shop_id FROM order_locator WHERE order_id=#{order} AND <choose>
+            <when test="shops != null and !shops.isEmpty()">shop_id IN <foreach collection="shops" item="shop" open="(" separator="," close=")">#{shop}</foreach></when>
+            <otherwise>1=0</otherwise>
+        </choose>
+    </select>
+
+    <select id="headerForOwner" resultMap="Header">
+        SELECT o.id,o.shop_id,o.user_id,o.status,o.create_time,o.expires_at,o.payable_amount,f.phase,f.failure_code
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> o
+        JOIN order_flow f ON o.id=f.order_id AND o.user_id=f.user_id
+        WHERE o.id=#{order} AND o.user_id=#{user}
+    </select>
+
+    <select id="headerForShop" resultMap="Header">
+        SELECT o.id,o.shop_id,o.user_id,o.status,o.create_time,o.expires_at,o.payable_amount,f.phase,f.failure_code
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> o
+        JOIN order_flow f ON o.id=f.order_id AND o.user_id=f.user_id
+        WHERE o.id=#{order} AND o.shop_id=#{shop}
+    </select>
+
+    <select id="detailLines" resultMap="Line">
+        SELECT i.order_id,i.product_id,i.sku_id,i.product_name,i.sku_label,i.sale_price,i.quantity
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.itemTable"/> i
+        WHERE i.order_id=#{order} AND i.user_id=#{user} ORDER BY i.id
+    </select>
+
+    <select id="payable" resultType="_long">
+        SELECT payable_amount FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> WHERE id=#{order} AND user_id=#{user}
+    </select>
+
+    <select id="stockLines" resultMap="ReservationLine">
+        SELECT sku_id,quantity FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.itemTable"/>
+        WHERE order_id=#{order} AND user_id=#{user} ORDER BY sku_id
+    </select>
+
+    <select id="addressSnapshot" resultMap="AddressSnapshot">
+        SELECT order_id AS id,receiver_cipher,phone_cipher,address_cipher,key_version FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.addressTable"/>
+        WHERE order_id=#{order} AND user_id=#{user}
+    </select>
+
+    <select id="timeline" resultMap="StatusEvent">
+        SELECT status,create_time FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.eventTable"/>
+        WHERE order_id=#{order} AND user_id=#{user} ORDER BY create_time,id LIMIT 30
+    </select>
+
+    <select id="locate" resultType="long">
+        SELECT l.order_id FROM order_locator l JOIN order_flow f ON f.order_id=l.order_id AND f.user_id=l.user_id
+        <where>
+            <if test="query.owner != null">AND l.user_id=#{query.owner}</if>
+            <if test="query.shops != null">
+                AND <choose>
+            <when test="query.shops != null and !query.shops.isEmpty()">l.shop_id IN <foreach collection="query.shops" item="shop" open="(" separator="," close=")">#{shop}</foreach></when>
+            <otherwise>1=0</otherwise>
+        </choose>
+            </if>
+            <if test="query.fulfillmentOnly">AND l.status IN (20,30,40,50)</if>
+            <if test="query.before != null">AND l.order_id&lt;#{query.before}</if>
+            <if test="query.status != null">AND l.status=#{query.status}</if>
+        </where>
+        ORDER BY l.order_id DESC LIMIT #{query.limit}
+    </select>
+
+    <select id="pageHeaders" resultMap="Header">
+        SELECT o.id,o.shop_id,o.user_id,o.status,o.create_time,o.expires_at,o.payable_amount,f.phase,f.failure_code
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> o
+        JOIN order_locator l ON l.order_id=o.id AND l.user_id=o.user_id AND l.shop_id=o.shop_id
+        JOIN order_flow f ON o.id=f.order_id AND o.user_id=f.user_id
+        WHERE <choose>
+            <when test="authorizedIds != null and !authorizedIds.isEmpty()">o.id IN <foreach collection="authorizedIds" item="id" open="(" separator="," close=")">#{id}</foreach></when>
+            <otherwise>1=0</otherwise>
+        </choose>
+    </select>
+
+    <select id="pageLines" resultMap="Line">
+        SELECT i.order_id,i.product_id,i.sku_id,i.product_name,i.sku_label,i.sale_price,i.quantity
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.itemTable"/> i
+        JOIN order_locator l ON l.order_id=i.order_id AND l.user_id=i.user_id AND l.shop_id=i.shop_id
+        WHERE <choose>
+            <when test="authorizedIds != null and !authorizedIds.isEmpty()">i.order_id IN <foreach collection="authorizedIds" item="id" open="(" separator="," close=")">#{id}</foreach></when>
+            <otherwise>1=0</otherwise>
+        </choose>
+        ORDER BY i.id
+    </select>
+
+    <select id="count" resultType="_long">
+        SELECT COUNT(*) FROM order_locator l JOIN order_flow f ON f.order_id=l.order_id
+    </select>
+
+    <select id="countsByShop" resultMap="ShopCount">
+        SELECT l.shop_id,COUNT(*) AS total FROM order_locator l JOIN order_flow f ON f.order_id=l.order_id
+        WHERE <choose>
+            <when test="shopIds != null and !shopIds.isEmpty()">l.shop_id IN <foreach collection="shopIds" item="id" open="(" separator="," close=")">#{id}</foreach></when>
+            <otherwise>1=0</otherwise>
+        </choose>
+        GROUP BY l.shop_id
+    </select>
+</mapper>

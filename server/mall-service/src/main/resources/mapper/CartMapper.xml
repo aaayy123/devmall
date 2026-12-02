@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CartMapper">
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.CartMapper$Row">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="product_id" javaType="string"/>
+            <arg column="shop_id" javaType="string"/>
+            <arg column="quantity" javaType="_int"/>
+            <arg column="version" javaType="string"/>
+            <arg column="checked" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="MergeRecord" type="dev.devmall.runtime.mapper.CartMapper$MergeRecord">
+        <constructor>
+            <arg column="request_hash" javaType="_byte[]"/>
+            <arg column="result_json" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="lines" resultMap="Row">
+        SELECT sku_id,product_id,shop_id,quantity,version,checked FROM cart_item WHERE user_id=#{user} AND is_deleted=0
+        ORDER BY update_time DESC,id DESC LIMIT 100
+    </select>
+
+    <update id="select">
+        UPDATE cart_item SET checked=#{checked},version=version+1 WHERE user_id=#{user} AND sku_id=#{sku} AND is_deleted=0
+    </update>
+
+    <select id="findMerge" resultMap="MergeRecord">
+        SELECT request_hash,result_json FROM guest_cart_merge WHERE user_id=#{user} AND merge_key=#{key}
+    </select>
+
+    <insert id="insertMerge">
+        INSERT INTO guest_cart_merge(user_id,merge_key,request_hash,result_json) VALUES(#{user},#{key},#{body},#{json})
+    </insert>
+
+    <insert id="mergeLine">
+        INSERT INTO cart_item(id,user_id,sku_id,product_id,shop_id,quantity,checked) VALUES(#{id},#{user},#{sku},#{product},#{shop},#{qty},1)
+        ON DUPLICATE KEY UPDATE quantity=LEAST(99,IF(is_deleted=1,0,quantity)+#{qty}),
+        is_deleted=0,checked=1,version=version+1
+    </insert>
+
+    <update id="increment">
+        UPDATE cart_item SET quantity=IF(is_deleted=1,1,quantity+1),is_deleted=0,checked=1,version=version+1
+        WHERE user_id=#{user} AND sku_id=#{sku} AND (is_deleted=1 OR quantity&lt;99)
+    </update>
+
+    <insert id="insertOne">
+        INSERT INTO cart_item(id,user_id,sku_id,product_id,shop_id,quantity,checked) VALUES(#{id},#{user},#{sku},#{product},#{shop},1,1)
+    </insert>
+
+    <update id="setQuantity">
+        UPDATE cart_item SET quantity=#{quantity},version=version+1 WHERE user_id=#{user} AND sku_id=#{sku} AND is_deleted=0
+    </update>
+
+    <update id="delete">
+        UPDATE cart_item SET is_deleted=1,version=version+1 WHERE user_id=#{user} AND sku_id=#{sku} AND is_deleted=0
+    </update>
+
+    <select id="matchesCheckout" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM cart_item WHERE user_id=#{user} AND sku_id=#{sku} AND quantity=#{quantity} AND version=#{version} AND is_deleted=0 AND checked=1)
+    </select>
+
+    <update id="cleanVersion">
+        UPDATE cart_item SET is_deleted=1,version=version+1
+        WHERE user_id=#{user} AND sku_id=#{sku} AND quantity=#{quantity} AND version=#{version} AND is_deleted=0
+    </update>
+</mapper>

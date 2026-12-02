@@ -1,0 +1,10 @@
+name: 安全上报指引
+description: 仅用于私密上报入口不可用时求助
+labels: ["security"]
+body:
+  - type: markdown
+    attributes:
+      value: 请在仓库 Security → Report a vulnerability 私下报告；勿公开漏洞、凭证、内部地址或个人信息。
+  - type: input
+    attributes: {label: 私密上报入口问题（不得填写安全细节）}
+    validations: {required: true}

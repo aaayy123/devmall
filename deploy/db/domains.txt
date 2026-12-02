@@ -1,0 +1,10 @@
+user
+product
+stock
+cart
+order
+payment
+promotion
+search
+message
+ai
