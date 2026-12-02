@@ -6,7 +6,6 @@ import dev.devmall.runtime.service.PlatformReadService;
 import dev.devmall.runtime.service.RateLimitService;
 import dev.devmall.runtime.mapper.AccountMapper;
 import dev.devmall.runtime.mapper.ProductMapper;
-import dev.devmall.runtime.common.Fault;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -23,8 +22,10 @@ public class PlatformReadServiceImpl implements PlatformReadService {
     }
     @Override
     public Map<String,String> health(){
-        if(accounts.probe()==null) throw Fault.unavailable();
-        limits.health();return Map.of("status","UP");
+        // A migrated production schema has no dev role seed; the probe only needs to execute.
+        accounts.probe();
+        limits.health();
+        return Map.of("status","UP");
     }
     @Override
     public Overview overview(){return new Overview(accounts.countUsers(),products.countShops(),products.countProducts(),orders.count());}

@@ -14,6 +14,7 @@ import dev.devmall.runtime.mapper.AccountMapper;
 import dev.devmall.runtime.mapper.AccountMapper.User;
 import dev.devmall.runtime.mapper.ProductMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -37,9 +38,12 @@ public class AccountServiceImpl implements AccountService {
     private final JwtEncoder encoder;
     private final RateLimitService limits;
     private final StorePolicy policy;
+    private final boolean development;
     private record Mint(User user,long family,String refresh) {}
-    public AccountServiceImpl(AccountMapper accounts, ProductMapper products, @Qualifier("userTx") TransactionTemplate transactions, Ids ids,Secrets secrets,JwtEncoder encoder,RateLimitService limits,StorePolicy policy) {
+    public AccountServiceImpl(AccountMapper accounts, ProductMapper products, @Qualifier("userTx") TransactionTemplate transactions, Ids ids,Secrets secrets,JwtEncoder encoder,RateLimitService limits,StorePolicy policy,
+                              @Value("${DEVMALL_DB_MODE:prod}") String mode) {
         this.accounts=accounts; this.products=products; this.transactions=transactions; this.ids=ids; this.secrets=secrets; this.encoder=encoder; this.limits=limits; this.policy=policy;
+        this.development="dev".equals(mode);
     }
     @Override
     public Tokens login(String username,String email,String phone,String password,String ip) {
@@ -74,11 +78,19 @@ public class AccountServiceImpl implements AccountService {
         }
     }
     @Override
+    public RegistrationOptions registrationOptions() {
+        return new RegistrationOptions(development?List.of("email","phone"):List.of("username"));
+    }
+    @Override
     public void register(String rawName,String username,String email,String phone,String password,String ip) {
         limits.hit("register-ip",ip,10,600);
         var name=AccountInput.nickname(rawName);
         var login=AccountInput.identifier(username,email,phone);
         if(login==null) throw Fault.bad("INVALID_REGISTER_IDENTIFIER");
+        if(!development && login.kind()!=Kind.USERNAME)
+            throw new Fault(403,"CONTACT_REGISTRATION_DISABLED");
+        if(login.kind()==Kind.USERNAME && AccountInput.identifier(null,null,login.value())!=null)
+            throw Fault.bad("INVALID_REGISTER_IDENTIFIER");
         limits.hit("register-name",scope(login),4,600);
         if(!AccountInput.validPassword(password)) throw Fault.bad("INVALID_PASSWORD");
         var hash=BCRYPT.encode(password);

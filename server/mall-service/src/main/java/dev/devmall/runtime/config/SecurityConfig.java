@@ -82,7 +82,7 @@ public class SecurityConfig {
             .exceptionHandling(c->c.authenticationEntryPoint((rq,rs,e)->error(rs,401,"AUTH_REQUIRED"))
                 .accessDeniedHandler((rq,rs,e)->error(rs,403,"FORBIDDEN")))
             .authorizeHttpRequests(c->c
-                .requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/catalog","/api/v1/catalog/products","/api/v1/catalog/products/**","/api/v1/search/hot","/api/v1/flash-sales").permitAll()
+                .requestMatchers(HttpMethod.GET,"/api/v1/health","/api/v1/catalog","/api/v1/catalog/products","/api/v1/catalog/products/**","/api/v1/search/hot","/api/v1/flash-sales","/api/v1/auth/registration-options").permitAll()
                 .requestMatchers(HttpMethod.POST,"/api/v1/auth/login","/api/v1/auth/register","/api/v1/auth/refresh","/api/v1/auth/logout").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("SUPER_ADMIN")
                 .requestMatchers("/api/v1/operations/**").hasAnyRole("OPERATOR","SUPER_ADMIN")

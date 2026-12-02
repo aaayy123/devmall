@@ -11,7 +11,8 @@ export interface AccountResponse {
   shopId?: string
   status: number
 }
-export type RegistrationChannel = 'email' | 'phone'
+export type RegistrationChannel = 'email' | 'phone' | 'username'
+export function isMobileIdentifier(value: string) { return /^(?:\+86)?1[3-9]\d{9}$/.test(value) }
 interface Access { accessToken: string; account: AccountResponse }
 export const http = axios.create({ baseURL: '/api/v1', timeout: 12_000, withCredentials: true })
 const sessionHttp = axios.create({
@@ -40,8 +41,17 @@ export function refreshSession() {
 }
 export async function login(identifier: string, password: string) {
   const normalized = identifier.normalize('NFKC').trim()
-  const field = normalized.includes('@') ? 'email' : /^(?:\+86)?1[3-9]\d{9}$/.test(normalized) ? 'phone' : 'username'
+  const field = normalized.includes('@') ? 'email' : isMobileIdentifier(normalized) ? 'phone' : 'username'
   return apply((await sessionHttp.post<Access>('/auth/login', { [field]: normalized, password })).data)
+}
+export async function registrationChannels(signal: AbortSignal): Promise<RegistrationChannel[]> {
+  const { data } = await sessionHttp.get<{ channels?: unknown }>('/auth/registration-options', { signal })
+  if (!Array.isArray(data?.channels) || data.channels.length === 0 ||
+      !data.channels.every((value): value is RegistrationChannel =>
+        value === 'email' || value === 'phone' || value === 'username')) {
+    throw new Error('Invalid registration options')
+  }
+  return [...new Set<RegistrationChannel>(data.channels)]
 }
 export async function register(nickname: string, channel: RegistrationChannel, identifier: string, password: string) {
   await sessionHttp.post('/auth/register', { nickname, [channel]: identifier, password })
@@ -69,7 +79,8 @@ http.interceptors.response.use((response) => response, async (err: unknown) => {
 const messages: Record<string, string> = {
   AUTH_REQUIRED: '登录已失效，请重新登录。',
   INVALID_CREDENTIALS: '账号或密码不正确。',
-  INVALID_REGISTER_IDENTIFIER: '请填写有效的邮箱或中国大陆手机号。',
+  INVALID_REGISTER_IDENTIFIER: '请检查当前注册方式和账号格式。',
+  CONTACT_REGISTRATION_DISABLED: '当前环境尚未开放邮箱或手机号注册，请使用用户名。',
   INVALID_NICKNAME: '请输入 2–30 个字符的昵称。',
   INVALID_PASSWORD: '密码至少 12 位，包含字母和数字，且最多 72 个 UTF-8 字节。',
   INVALID_ROLE: '该角色不能通过用户管理分配。',

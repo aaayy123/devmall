@@ -54,6 +54,10 @@ public class AccountController {
         cookieGuard(req);
         return token(accounts.login(in.username(),in.email(),in.phone(),in.password(),req.getRemoteAddr()));
     }
+    @GetMapping("/auth/registration-options")
+    public ResponseEntity<AccountService.RegistrationOptions> registrationOptions() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(accounts.registrationOptions());
+    }
     @PostMapping("/auth/register")
     public ResponseEntity<Void> register(@Valid @RequestBody Register in,HttpServletRequest req) {
         cookieGuard(req);
