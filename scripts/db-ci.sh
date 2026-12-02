@@ -18,7 +18,7 @@ export DEVMALL_DB_PORT="$(docker port "$container" 3306/tcp | awk -F: 'NR==1{pri
 export DEVMALL_DB_ACCOUNT_HOST=%
 export DEVMALL_DB_SSL_MODE=DISABLED
 db() {
-  DEVMALL_DB_ACTION="$1" mvn -B -q -f deploy/db/runner/pom.xml compile exec:java
+  DEVMALL_DB_ACTION="$1" mvn -B -q -f deploy/db/runner/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java
 }
 for i in $(seq 1 60); do
   if docker exec "$container" mysqladmin --protocol=tcp ping -h 127.0.0.1 --silent >/dev/null 2>&1; then break; fi

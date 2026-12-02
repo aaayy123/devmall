@@ -28,3 +28,9 @@
 - 本地验证：Maven verify、前端 lint/type-check/build、actionlint、两个 shell 语法检查和 Flyway 不变检查均返回 0。手动启动隔离的 refdev，本地运行 bash scripts/self-operated-smoke.sh，三组脚本均通过：身份/角色、主交易/分页、库存/订单补偿。非 CI 启动器和未授权写入的 fixture 启动器都返回预期的 2。
 - 自审：legacy/single 保持各自的前缀、端口和 GitHub 服务容器；健康检查超时明确失败；不传迁移用户凭据给应用，不改任何发布迁移。
 - GitHub API 在基线合并前返回 0 个 workflow run、0 个 check；本地通过不替代 GitHub 门禁。生产注册与验证码仍是下一批优先项。
+
+## 006 · CI-02：依赖与迁移门禁修复（首批）
+
+- GitHub 基线上，密钥扫描通过；前端依赖门禁发现 cross-spawn 7.0.6（GHSA-ghv9-86vm-4v8m），迁移门禁另有 Maven 短插件名前缀解析失败。只刷新同依赖范围到 cross-spawn 7.1.2，并在迁移入口明确写出 POM 已固定的 exec 插件坐标。
+- 自检：不放宽审计阈值，不改变运行角色、接口、SQL 迁移或数据库账号；不触碰现有数据库卷。前端官方 registry 复扫无已知漏洞；冻结安装、lint、类型检查和 build 通过。两个 Maven 调用在隔离 DEV/PROD 各验证 10 域，Windows 和 shell 启动脚本语法通过。
+- 仍阻止基线合并：MySQL 8.0.45 镜像扫描报告高危项。下一批验证独立 8.4 LTS 候选，不把候选测试当成生产升级。

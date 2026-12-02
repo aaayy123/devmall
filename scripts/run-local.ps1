@@ -58,7 +58,7 @@ function Invoke-Flyway {
     $restore['DEVMALL_DB_ACTION'] = $env:DEVMALL_DB_ACTION
     if (-not $env:MYSQL_ROOT_PASSWORD) { $env:MYSQL_ROOT_PASSWORD = Read-Host 'MySQL administrator password' -MaskInput }
     $env:DEVMALL_DB_ACTION = 'all'
-    & mvn -B -q -f deploy/db/runner/pom.xml compile exec:java | Out-Host
+    & mvn -B -q -f deploy/db/runner/pom.xml compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Flyway initialization failed (exit $LASTEXITCODE); API was not started." }
   } finally {
     foreach ($key in $restore.Keys) { [Environment]::SetEnvironmentVariable($key,$restore[$key],'Process') }
