@@ -36,11 +36,39 @@ assert sql("product","SELECT shop_id,actor_id FROM catalog_draft_command WHERE p
 assert sql("stock","SELECT COUNT(*) FROM stock WHERE sku_id=%s",(sku,))==((0,),)
 listed=operator.call("/operations/products")
 assert listed and listed[0]["id"]==str(pid) and listed[0]["status"]==0,"The newest draft must remain visible ahead of seeded products"
-admin.call("/operations/products/drafts","POST",body|{"name":marker+" 管理员"},headers=key)
+admin_draft=admin.call("/operations/products/drafts","POST",body|{"name":marker+" 管理员"},headers=key)
 operator.call(f"/operations/products/{pid}/visibility","PATCH",{"visible":True},status=404)
 Client().call(f"/catalog/products/{pid}",status=404)
 buyer.call(f"/cart/items/{sku}","POST",status=409)
 print("PASS roles, input boundaries, scoped audit, exact replay, no stock write and no public access or publication")
+
+def inventory(product, sku=None):
+    return f"/operations/products/{product}/draft-inventory"+(f"/{sku}" if sku else "")
+
+initial=inventory(pid,sku)
+assert operator.call(inventory(pid))==[{"id":str(sku),"spec":"标准","initialQuantity":None}]
+Client().call(initial,"POST",{"quantity":6},headers=idem(),status=401)
+for client in (buyer,support):
+    client.call(inventory(pid),status=403)
+    client.call(initial,"POST",{"quantity":6},headers=idem(),status=403)
+operator.call(inventory("820000000000002003"),status=404)
+operator.call(inventory(pid,admin_draft["skuId"]),"POST",{"quantity":6},headers=idem(),status=404)
+for invalid in (None,0,-1,1.5,100_001,2**63):
+    operator.call(initial,"POST",{"quantity":invalid},headers=idem(),status=400)
+operator.call(initial,"POST",{"quantity":6,"actorId":"21"},headers=idem(),status=400)
+operator.call(initial,"POST",{"quantity":6},headers=idem()|{"X-Request-Time":"1"},status=400)
+stock_key=idem()
+receipt=operator.call(initial,"POST",{"quantity":6},headers=stock_key)
+assert receipt=={"productId":str(pid),"skuId":str(sku),"initialQuantity":6}
+assert operator.call(initial,"POST",{"quantity":6},headers=stock_key)==receipt
+assert operator.call(initial,"POST",{"quantity":7},headers=stock_key,status=409)["code"]=="INITIAL_STOCK_CONFLICT"
+admin.call(initial,"POST",{"quantity":6},headers=stock_key,status=409)
+assert operator.call(inventory(pid))[0]["initialQuantity"]==6
+assert sql("stock","SELECT capacity_qty,available_qty,reserved_qty,sold_qty FROM stock WHERE sku_id=%s",(sku,))==((6,6,0,0),)
+assert sql("stock","SELECT actor_id,initial_qty FROM stock_initialization WHERE sku_id=%s",(sku,))==((int(staff["id"]),6),)
+Client().call(f"/catalog/products/{pid}",status=404)
+buyer.call(f"/cart/items/{sku}","POST",status=409)
+print("PASS draft stock scoped permissions, quantity boundaries, persisted balance and audit, changed request rejected; stays hidden")
 
 # Exercise a clean key and independent connections; existing rate limits still apply.
 race_key=idem(); race_body=body|{"name":marker+" 并发"}
@@ -60,3 +88,22 @@ assert len({product for code,product in results if code==200})==1
 assert sql("product","SELECT COUNT(*) FROM product WHERE name=%s",(race_body["name"],))==((1,),)
 assert sql("product","SELECT COUNT(*) FROM catalog_draft_command d JOIN product p ON p.id=d.product_id JOIN product_sku s ON s.id=d.sku_id WHERE p.name=%s",(race_body["name"],))==((1,),)
 print(f"PASS {sum(counts.values())} concurrent-worker submissions: one product, SKU and audit; HTTP counts={dict(counts)}")
+
+admin_pid,admin_sku=admin_draft["productId"],admin_draft["skuId"]
+path=inventory(admin_pid,admin_sku)
+payload=json.dumps({"quantity":100_000}).encode("utf-8")
+headers=idem()|{"Authorization":"Bearer "+admin.token,"Content-Type":"application/json"}
+def reserve_initial_stock(_):
+    try: response=urlopen(Request(BASE+"/api/v1"+path,data=payload,headers=headers,method="POST"),timeout=12)
+    except HTTPError as error: response=error
+    with response:
+        row=json.load(response)
+        return response.status,row.get("initialQuantity")
+
+with ThreadPoolExecutor(max_workers=24) as pool: results=list(pool.map(reserve_initial_stock,range(1000)))
+counts=Counter(code for code,_ in results)
+assert set(counts)=={200,429} and counts[200]>=2,counts
+assert {amount for code,amount in results if code==200}=={100_000}
+assert sql("stock","SELECT capacity_qty,available_qty FROM stock WHERE sku_id=%s",(int(admin_sku),))==((100_000,100_000),)
+assert sql("stock","SELECT COUNT(*) FROM stock_initialization WHERE sku_id=%s",(int(admin_sku),))==((1,),)
+print(f"PASS {sum(counts.values())} concurrent-worker init requests: exactly one stock balance/audit, HTTP counts={dict(counts)}")

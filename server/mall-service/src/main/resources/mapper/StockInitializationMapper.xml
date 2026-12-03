@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.StockInitializationMapper">
+    <resultMap id="Initialized" type="dev.devmall.runtime.mapper.StockInitializationMapper$Initialized">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/><arg column="actor_id" javaType="_long"/>
+            <arg column="request_key" javaType="string"/><arg column="initial_qty" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <select id="find" resultMap="Initialized">
+        SELECT sku_id,actor_id,request_key,initial_qty FROM stock_initialization
+        WHERE shop_id=#{shop} AND product_id=#{product} AND sku_id=#{sku}
+    </select>
+    <select id="rows" resultMap="Initialized">
+        SELECT sku_id,actor_id,request_key,initial_qty FROM stock_initialization
+        WHERE shop_id=#{shop} AND product_id=#{product} ORDER BY sku_id LIMIT 30
+    </select>
+    <insert id="record">
+        INSERT INTO stock_initialization (sku_id,product_id,shop_id,actor_id,request_key,nonce_hash,initial_qty)
+        VALUES (#{c.sku},#{c.product},#{c.shop},#{c.actor},#{c.key},#{c.nonceHash},#{c.quantity})
+    </insert>
+    <insert id="initialize">
+        INSERT INTO stock (sku_id,capacity_qty,available_qty,reserved_qty,sold_qty)
+        VALUES (#{c.sku},#{c.quantity},#{c.quantity},0,0)
+    </insert>
+</mapper>

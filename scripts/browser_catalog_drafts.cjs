@@ -52,6 +52,18 @@ async function main() {
     await row.getByText('草稿 · 未上架').waitFor()
     assert.equal(await row.getByRole('button', { name: '上架', exact: true }).count(), 0)
     console.log('PASS Chrome: operator form, price boundary, committed response lost and replayed once, draft list without publish action')
+    await row.getByRole('button', { name: '设置初始库存' }).click()
+    const stockDialog=page.getByRole('dialog', {name: '设置初始库存'})
+    await stockDialog.getByRole('button', { name: '保存库存' }).click()
+    await stockDialog.getByText('初始库存须为 1 到 100,000 之间的整数。').waitFor()
+    await stockDialog.getByRole('spinbutton', { name: '浏览器标准款 初始库存' }).fill('42')
+    await stockDialog.getByRole('button', { name: '保存库存' }).click()
+    await stockDialog.getByRole('status').filter({ hasText: '初始库存已保存，商品仍未上架。' }).waitFor()
+    await stockDialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+    await row.getByRole('button', { name: '设置初始库存' }).click()
+    await stockDialog.getByText('已初始化 42 件').waitFor()
+    assert.equal(await stockDialog.getByRole('button', { name: '保存库存' }).count(), 0)
+    console.log('PASS Chrome: authorized drafts set stock once and preserve the saved state across dialog re-open')
   } finally { await browser.close() }
 }
 main().catch(error => { console.error(error.message);process.exitCode = 1 })

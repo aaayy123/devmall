@@ -175,6 +175,24 @@
         WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY (status=0) DESC,create_time DESC,id DESC LIMIT 100
     </select>
 
+    <sql id="draftSkuScope">
+        FROM product p JOIN product_sku s ON s.product_id=p.id
+        JOIN storefront_config sc ON sc.slot=1 AND sc.shop_id=p.shop_id
+        JOIN shop h ON h.id=sc.shop_id
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.status=0 AND p.is_deleted=0
+          AND s.status=0 AND s.is_deleted=0 AND h.status=1 AND h.is_deleted=0
+    </sql>
+
+    <resultMap id="DraftSku" type="dev.devmall.runtime.mapper.ProductMapper$DraftSku">
+        <constructor><arg column="id" javaType="_long"/><arg column="spec_label" javaType="string"/></constructor>
+    </resultMap>
+    <select id="draftSkus" resultMap="DraftSku">
+        SELECT s.id,s.spec_label <include refid="draftSkuScope"/> ORDER BY s.id LIMIT 30
+    </select>
+    <select id="ownsDraftSku" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 <include refid="draftSkuScope"/> AND s.id=#{sku})
+    </select>
+
     <update id="operateVisibility">
         UPDATE product SET status=#{status},published_at=IF(#{status}=1,UTC_TIMESTAMP(3),published_at),version=version+1
         WHERE id=#{product} AND shop_id=#{shop} AND is_deleted=0 AND status IN (1,2)

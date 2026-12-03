@@ -17,6 +17,7 @@ import { priceLabel } from '@/data/storefront'
 import { useDemoCommerce } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
+import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 const props=defineProps<{mode:'operator'|'support'}>()
 const router=useRouter()
 const commerce=useDemoCommerce()
@@ -37,6 +38,7 @@ const busy=ref(false)
 const catalogLoading=ref(false)
 const fetchingDraft=ref(false)
 const draftOpen=ref(false)
+const inventoryProduct=ref<Product|null>(null)
 const draftError=ref('')
 const draftNotice=ref('')
 const categories=ref<Category[]>([])
@@ -137,7 +139,10 @@ function exit(){
       <p v-if="draftNotice" role="status">{{ draftNotice }}</p>
       <article v-for="p in products" :key="p.id" class="commerce-panel staff-row">
         <span>{{ p.name }} · {{ priceLabel(p.priceCents/100) }}</span>
-        <el-tag v-if="p.status===0" type="info">草稿 · 未上架</el-tag>
+        <div v-if="p.status===0" class="staff-draft-actions">
+          <el-tag type="info">草稿 · 未上架</el-tag>
+          <el-button size="small" @click="inventoryProduct=p">设置初始库存</el-button>
+        </div>
         <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
       </article>
       <el-dialog v-model="draftOpen" title="新建商品草稿" width="570px" :close-on-click-modal="false" :close-on-press-escape="!fetchingDraft" :show-close="!fetchingDraft">
@@ -163,6 +168,7 @@ function exit(){
           </el-button>
         </template>
       </el-dialog>
+      <DraftInventoryDialog v-if="inventoryProduct" :product="inventoryProduct" @close="inventoryProduct=null" />
     </div>
     <div v-if="tab==='orders'" class="commerce-stack">
       <OrderPager :scope="mode" />
@@ -187,5 +193,6 @@ function exit(){
 .staff-nav{display:flex;gap:8px;margin-bottom:16px}
 .staff-row,.staff-chat{padding:14px}
 .staff-row{display:flex;justify-content:space-between;align-items:center}
+.staff-draft-actions{display:flex;align-items:center;gap:10px}
 .staff-chat form{display:flex;gap:8px}
 </style>
