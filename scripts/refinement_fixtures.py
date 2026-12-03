@@ -13,7 +13,7 @@ BASE=os.environ.get("DEVMALL_REFINEMENT_BASE","http://127.0.0.1:18082")
 if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[1-9]\d{1,4}",BASE):
     raise SystemExit("Verification requires an isolated loopback API.")
 PREFIX=os.environ.get("DEVMALL_DB_PREFIX")
-if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or PREFIX not in {"refdev","catqd26","stqd26"}:
+if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or PREFIX not in {"refdev","catqd26","stqd26","pubqd26"}:
     raise SystemExit("Verification writes only to the isolated refdev or catalog-QA schemas.")
 
 def mysql(domain):

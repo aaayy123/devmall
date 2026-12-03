@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from 'element-plus'
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElPopconfirm, ElSelect, ElTag } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/form/style/css'
@@ -10,6 +10,7 @@ import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/input-number/style/css'
 import 'element-plus/es/components/option/style/css'
+import 'element-plus/es/components/popconfirm/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/tag/style/css'
 import { errorText, http } from '@/api/http'
@@ -30,6 +31,8 @@ interface Category {id:string; parentId:string|null; label:string}
 interface ProductDraft {categoryId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
 interface Thread {id:string;name:string;messages:{id:string;text:string;sender:string}[]}
 const products=ref<Product[]>([])
+const productStatus=ref<'all'|0|1|2>('all')
+let productFetch=0
 const threads=ref<Thread[]>([])
 const active=ref('')
 const draft=ref('')
@@ -39,6 +42,7 @@ const catalogLoading=ref(false)
 const fetchingDraft=ref(false)
 const draftOpen=ref(false)
 const inventoryProduct=ref<Product|null>(null)
+const publishKeys=ref<Record<string,string>>({})
 const draftError=ref('')
 const draftNotice=ref('')
 const categories=ref<Category[]>([])
@@ -53,7 +57,11 @@ async function refresh(){
   error.value=''
   try{
     if(tab.value==='orders') await commerce.filterOrders(props.mode)
-    if(tab.value==='products') products.value=(await http.get<Product[]>('/operations/products')).data
+    if(tab.value==='products') {
+      const request=++productFetch, status=productStatus.value
+      const {data}=await http.get<Product[]>('/operations/products',{params:{status:status==='all'?undefined:status}})
+      if(request===productFetch && tab.value==='products')products.value=data
+    }
     if(tab.value==='chat') threads.value=(await http.get<Thread[]>('/support/chat')).data
   }catch(e:unknown){error.value=errorText(e)}
 }
@@ -66,6 +74,25 @@ async function act(work:()=>Promise<unknown>){
 }
 function shopStatus(row:Product){
   void act(async()=>{await http.patch('/operations/products/'+row.id+'/visibility',{visible:row.status!==1});await refresh()})
+}
+function publishDraft(row:Product){
+  void act(async()=>{
+    const key=publishKeys.value[row.id]??crypto.randomUUID()
+    publishKeys.value[row.id]=key
+    try{
+      await http.post('/operations/products/'+encodeURIComponent(row.id)+'/publish',undefined,{headers:{
+        'Idempotency-Key':key,'X-Request-Nonce':crypto.randomUUID(),'X-Request-Time':Date.now(),
+      }})
+      delete publishKeys.value[row.id]
+      draftNotice.value=`「${row.name}」首次发布已确认。`
+      productStatus.value=1
+      await refresh()
+    }catch(e:unknown){
+      const status=isAxiosError(e)?e.response?.status:undefined
+      if(status===400||status===403||status===404||status===409)delete publishKeys.value[row.id]
+      throw e
+    }
+  })
 }
 async function openProductDraft(){
   draftOpen.value=true
@@ -96,6 +123,7 @@ async function saveProductDraft(){
     }})
     draftAttempt.value=null;productDraft.value=initialDraft();draftOpen.value=false
     draftNotice.value=`草稿 ${data.productId} 已保存，尚未上架。`
+    productStatus.value=0
     await refresh()
   }catch(e:unknown){
     const status=isAxiosError(e)?e.response?.status:undefined
@@ -135,6 +163,10 @@ function exit(){
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
+        <el-select v-model="productStatus" aria-label="商品状态" class="staff-filter" @change="refresh">
+          <el-option label="全部状态" value="all" /><el-option label="草稿" :value="0" />
+          <el-option label="已上架" :value="1" /><el-option label="已下架" :value="2" />
+        </el-select>
       </div>
       <p v-if="draftNotice" role="status">{{ draftNotice }}</p>
       <article v-for="p in products" :key="p.id" class="commerce-panel staff-row">
@@ -142,6 +174,10 @@ function exit(){
         <div v-if="p.status===0" class="staff-draft-actions">
           <el-tag type="info">草稿 · 未上架</el-tag>
           <el-button size="small" @click="inventoryProduct=p">设置初始库存</el-button>
+          <el-popconfirm title="确认公开商品并允许顾客下单？" :width="240" confirm-button-text="确认发布"
+            cancel-button-text="取消" @confirm="publishDraft(p)">
+            <template #reference><el-button type="primary" size="small" :disabled="busy">发布商品</el-button></template>
+          </el-popconfirm>
         </div>
         <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
       </article>
@@ -194,5 +230,6 @@ function exit(){
 .staff-row,.staff-chat{padding:14px}
 .staff-row{display:flex;justify-content:space-between;align-items:center}
 .staff-draft-actions{display:flex;align-items:center;gap:10px}
+.staff-filter{width:132px}
 .staff-chat form{display:flex;gap:8px}
 </style>

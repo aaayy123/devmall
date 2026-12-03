@@ -41,7 +41,8 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 商品、搜索联想、热词和活动 | GET /catalog?q=、/catalog/products/{id}、/search/hot、/flash-sales | 公共仅上架商品、开放店铺；秒杀目前只展示场次 |
 | 自营商品草稿 | POST /operations/products/drafts | 仅运营和超级管理员；JWT 决定操作者，服务决定店铺。创建商品、禁售 SKU 和审计记录同事务，审计表对应用仅可读写入，不可改删；不初始化库存，不开放草稿上架。 |
 | 草稿规格初始库存 | GET /operations/products/{id}/draft-inventory；POST /operations/products/{id}/draft-inventory/{sku} | 仅运营和超级管理员，限定有效自营店的未上架商品及其禁售 SKU。首次库存和只追加流水在库存库同事务写入；同主体、键与数量重试返回原结果。库存数量为 1–100,000；不会使商品上架。 |
-| 运营商品列表 | GET /operations/products | 仅自营店，优先列出草稿，同状态按创建时间和 ID 倒序；暂显示最多 100 条，独立分页后续补齐。 |
+| 首次发布商品 | POST /operations/products/{id}/publish | 运营或超管，自营店所有有效草稿规格均已初始化且可售余额大于零。检查库存后，商品库事务复核规格清单、启用规格、上架商品并写只追加流水。重放首次回执不会把已下架商品重新上架。 |
+| 运营商品列表 | GET /operations/products?status= | 仅自营店，可按草稿(0)、已上架(1)、已下架(2)筛选；草稿按创建时间，非草稿按发布时间，ID 稳定排序。每次最多 100 条，分页后续补齐。 |
 | 购物车 | GET /cart、POST/PUT/DELETE /cart/items/{sku} | user_id+sku_id，限制每 SKU 1–99 |
 | 订单 | GET/POST /orders、GET /orders/{id}、POST /orders/{id}/{pay,cancel,receive} | 定位表和桶内均按当前 user_id；收件地址归属；服务器按 SKU 重算 |
 | 商家商品和订单 | GET /merchant/{products,orders}、PATCH /merchant/products/{id}/visibility、POST /merchant/orders/{id}/ship | 请求角色 + 方法权限；数据库验证店铺 owner；跨店 ID 不返回结果 |

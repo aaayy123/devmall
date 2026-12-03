@@ -26,6 +26,7 @@ class PersistenceConfig {
     @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
     @Bean TransactionTemplate productTx(DomainDatabase db){ return db.transactions("product"); }
     @Bean CatalogDraftMapper catalogDraftMapper(DomainDatabase db){ return db.mapper("product",CatalogDraftMapper.class); }
+    @Bean CatalogPublicationMapper catalogPublicationMapper(DomainDatabase db){ return db.mapper("product",CatalogPublicationMapper.class); }
     @Bean SearchMapper searchMapper(DomainDatabase db){ return db.mapper("search",SearchMapper.class); }
     @Bean PromotionMapper promotionMapper(DomainDatabase db){ return db.mapper("promotion",PromotionMapper.class); }
     @Bean PaymentMapper paymentMapper(DomainDatabase db){ return db.mapper("payment",PaymentMapper.class); }

@@ -11,6 +11,7 @@ public interface StockInitializationMapper {
     record Initialized(long sku,long actor,String requestKey,long quantity) {}
     Optional<Initialized> find(@Param("shop") long shop,@Param("product") long product,@Param("sku") long sku);
     List<Initialized> rows(@Param("shop") long shop,@Param("product") long product);
+    List<Long> readySkus(@Param("shop") long shop,@Param("product") long product);
     int record(@Param("c") Command command);
     int initialize(@Param("c") Command command);
 }

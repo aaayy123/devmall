@@ -27,7 +27,7 @@ public interface CatalogService {
     List<Managed> managed(long owner);
     void visibility(long owner,long product,boolean live);
     List<String> hot();
-    List<Managed> operated();
+    List<Managed> operated(Integer status);
     void operateVisibility(long product,boolean live);
     List<Flash> flashes();
 }

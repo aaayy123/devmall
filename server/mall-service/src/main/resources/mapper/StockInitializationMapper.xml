@@ -15,6 +15,11 @@
         SELECT sku_id,actor_id,request_key,initial_qty FROM stock_initialization
         WHERE shop_id=#{shop} AND product_id=#{product} ORDER BY sku_id LIMIT 30
     </select>
+    <select id="readySkus" resultType="long">
+        SELECT i.sku_id FROM stock_initialization i JOIN stock s ON s.sku_id=i.sku_id
+        WHERE i.shop_id=#{shop} AND i.product_id=#{product} AND s.available_qty&gt;0
+        ORDER BY i.sku_id LIMIT 31
+    </select>
     <insert id="record">
         INSERT INTO stock_initialization (sku_id,product_id,shop_id,actor_id,request_key,nonce_hash,initial_qty)
         VALUES (#{c.sku},#{c.product},#{c.shop},#{c.actor},#{c.key},#{c.nonceHash},#{c.quantity})

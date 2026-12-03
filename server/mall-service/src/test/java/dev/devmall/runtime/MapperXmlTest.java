@@ -19,7 +19,7 @@ class MapperXmlTest {
     private static final Path ROOT=Path.of("src/main/resources/mapper");
     private static final MybatisConfiguration CONFIG=new MybatisConfiguration();
     private static final List<Class<?>> MAPPERS=List.of(AccountMapper.class,AddressMapper.class,CartMapper.class,
-        CartCleanupMapper.class,CatalogDraftMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
+        CartCleanupMapper.class,CatalogDraftMapper.class,CatalogPublicationMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
         PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class);
 
     @BeforeAll static void loadMappers() throws Exception {
@@ -107,6 +107,11 @@ class MapperXmlTest {
             assertTrue(normalized(statement).contains("shop_id=?"));
             assertTrue(statement.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(scope.keySet()));
             assertFalse(normalized(statement).contains("902"));
+        }
+        for(var operation:List.of("variants","lockVariants","enableVariants","publish")){
+            var statement=sql(CatalogPublicationMapper.class,operation,scope);
+            assertTrue(normalized(statement).contains("shop_id=?"));
+            assertTrue(statement.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(List.of("shop","product")));
         }
     }
 
