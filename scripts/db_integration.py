@@ -11,7 +11,8 @@ import pymysql
 ENV = os.environ
 MODE = ENV["DEVMALL_DB_MODE"]
 PREFIX = ENV["DEVMALL_DB_PREFIX"]
-DOMAINS = (Path(__file__).resolve().parents[1]/"deploy/db/domains.txt").read_text().split()
+ROOT = Path(__file__).resolve().parents[1]
+DOMAINS = (ROOT/"deploy/db/domains.txt").read_text().split()
 if (MODE, PREFIX) not in {("dev", "stage2d"), ("prod", "stage2p")}:
     raise SystemExit("Use the isolated stage2d/stage2p scratch schemas; never use a live database.")
 BUYER, OTHER = 810000000000000001, 810000000000000002
@@ -37,17 +38,20 @@ def rejects(call, *errors):
     else:
         raise AssertionError("Unexpected SQL success")
 
+def expected_history(domain, mode):
+    config = ROOT/"server"/f"devmall-{domain}-service"/"src/main/resources/db"
+    paths = list((config/"migration").glob("V*.sql"))
+    if mode == "dev":
+        paths += list((config/"seed/dev").glob("V*.sql"))
+    versions = sorted(int(p.stem.split("__", 1)[0][1:]) for p in paths)
+    return tuple((str(v), 1) for v in versions)
+
+
 def test_history_and_accounts():
     for d in DOMAINS:
         with connect(d, "migrator") as db:
             rows = q(db, "SELECT version,success FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank")
-            base = (("1", 1), ("2", 1)) if MODE == "dev" else (("1", 1),)
-            if d == "order": base += (("3", 1), ("4", 1))
-            if d in ("stock","cart"): base += (("3", 1),)
-            if d == "user" and MODE == "dev": base += (("3", 1),)
-            if d == "product":
-                base += (("3", 1), ("4", 1)) if MODE == "dev" else (("3", 1),)
-            assert rows == base, (d, rows)
+            assert rows == expected_history(d, MODE), (d, rows)
     with connect("user") as db:
         rejects(lambda: q(db, "SELECT * FROM flyway_schema_history"), 1142)
         rejects(lambda: q(db, "CREATE TABLE stage2_forbidden(id INT)"), 1142)
@@ -55,6 +59,10 @@ def test_history_and_accounts():
         rejects(lambda: q(db, "DELETE FROM admin_audit_log WHERE 1=0"), 1142)
     with connect("user", "migrator") as db:
         rejects(lambda: q(db, f"SELECT * FROM {PREFIX}_product.product"), 1044, 1142)
+    with connect("product") as db:
+        assert q(db, "SELECT COUNT(*) FROM catalog_draft_command") == ((0,),)
+        rejects(lambda: q(db, "UPDATE catalog_draft_command SET request_hash=request_hash WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM catalog_draft_command WHERE 1=0"), 1142)
     assert re.fullmatch(r"8\.0\..*", str(server_version()))
 
 def server_version():
