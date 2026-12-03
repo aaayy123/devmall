@@ -10,5 +10,7 @@
 
 ## GitHub 交付状态
 
+- P0 交付：当前账号向 `aaayy123/devmall` 推送时收到 HTTP 403 `You must verify your email address`。请在 [GitHub 邮箱设置](https://github.com/settings/emails) 完成验证。仓库设置、分支保护和 main 均未改动；待推送提交保存在本地功能分支。
+
 - [基线 PR #1](https://github.com/aaayy123/devmall/pull/1) 与 [自营门禁 PR #2](https://github.com/aaayy123/devmall/pull/2) 已创建。机器未安装 gh，已使用授权 Git 凭据和 GitHub 官方 REST API；无需为已发出的 PR 登录或安装客户端。
 - PR #1 的初次状态查询没有返回检查；PR #2 已回读前端成功、legacy/single 后端与迁移正在运行。这些结果不可互相替代。若基线 PR 仍不显示检查，请在 GitHub 查看 Actions 的运行状态和仓库策略；没有调整仓库、分支保护或 Actions 设置。

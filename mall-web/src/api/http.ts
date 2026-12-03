@@ -79,6 +79,7 @@ const messages: Record<string, string> = {
   INVALID_REQUEST_META: '请求已过期或无效，请重试。',
   INVALID_DRAFT_CATEGORY: '请选择仍启用的二级分类。',
   DRAFT_REQUEST_CONFLICT: '本次提交和已接收的请求冲突，请先刷新商品列表确认。',
+  INITIAL_STOCK_CONFLICT: '该规格已有初始库存，或本次请求和先前的提交冲突。请刷新并确认。',
   INVALID_PAGE: '分页或筛选参数无效。',
   CART_CHANGED: '购物车已有变化，请刷新购物车再确认。若上次提交超时，请先查看我的订单。',
   ORDER_EXPIRED: '订单已超时，请查看订单状态。',

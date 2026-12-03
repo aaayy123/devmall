@@ -19,8 +19,8 @@ class MapperXmlTest {
     private static final Path ROOT=Path.of("src/main/resources/mapper");
     private static final MybatisConfiguration CONFIG=new MybatisConfiguration();
     private static final List<Class<?>> MAPPERS=List.of(AccountMapper.class,AddressMapper.class,CartMapper.class,
-        CartCleanupMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
-        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class);
+        CartCleanupMapper.class,CatalogDraftMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
+        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class);
 
     @BeforeAll static void loadMappers() throws Exception {
         load("OrderShardTables.xml");
@@ -99,6 +99,15 @@ class MapperXmlTest {
         var stock=sql(StockMapper.class,"availableQuantities",Map.of("skus",List.of(7L,42L)));
         assertEquals(2,stock.getParameterMappings().size());
         assertFalse(normalized(stock).contains("42"));
+    }
+
+    @Test void draftInventoryBindsStoreProductAndSkuWithoutStockLeakage() {
+        var scope=Map.of("shop",900L,"product",901L,"sku",902L);
+        for(var statement:List.of(sql(ProductMapper.class,"ownsDraftSku",scope),sql(StockInitializationMapper.class,"find",scope))){
+            assertTrue(normalized(statement).contains("shop_id=?"));
+            assertTrue(statement.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(scope.keySet()));
+            assertFalse(normalized(statement).contains("902"));
+        }
     }
 
     private static void bindsOwner(Class<?> type,String method,Map<String,?> args,String owner,String id){
