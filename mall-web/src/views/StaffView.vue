@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElPopconfirm, ElSelect, ElTag } from 'element-plus'
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElPagination, ElPopconfirm, ElSelect, ElTag } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/form/style/css'
@@ -10,6 +10,7 @@ import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/input-number/style/css'
 import 'element-plus/es/components/option/style/css'
+import 'element-plus/es/components/pagination/style/css'
 import 'element-plus/es/components/popconfirm/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/tag/style/css'
@@ -27,11 +28,20 @@ const isOps=computed(()=>props.mode==='operator')
 const current=computed(()=>isOps.value?commerce.operationOrders:commerce.supportOrders)
 const tab=ref<'products'|'chat'|'orders'>(isOps.value?'products':'chat')
 interface Product {id:string; name:string; priceCents:number; status:number}
+interface ProductPage {list:Product[];total:number;page:number;size:number}
 interface Category {id:string; parentId:string|null; label:string}
 interface ProductDraft {categoryId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
 interface Thread {id:string;name:string;messages:{id:string;text:string;sender:string}[]}
 const products=ref<Product[]>([])
 const productStatus=ref<'all'|0|1|2>('all')
+const productQuery=ref('')
+const appliedProductQuery=ref('')
+const productPage=ref(1)
+const productTotal=ref(0)
+const loadingProducts=ref(false)
+const loadedProducts=ref(false)
+const productPageSize=24
+const accessibleProductTotal=computed(()=>Math.min(productTotal.value,(Math.floor(5000/productPageSize)+1)*productPageSize))
 let productFetch=0
 const threads=ref<Thread[]>([])
 const active=ref('')
@@ -59,11 +69,29 @@ async function refresh(){
     if(tab.value==='orders') await commerce.filterOrders(props.mode)
     if(tab.value==='products') {
       const request=++productFetch, status=productStatus.value
-      const {data}=await http.get<Product[]>('/operations/products',{params:{status:status==='all'?undefined:status}})
-      if(request===productFetch && tab.value==='products')products.value=data
+      loadingProducts.value=true
+      try{
+        const {data}=await http.get<ProductPage>('/operations/products/page',{params:{
+          status:status==='all'?undefined:status,keyword:appliedProductQuery.value||undefined,page:productPage.value,size:productPageSize,
+        }})
+        if(request===productFetch && tab.value==='products'){
+          products.value=data.list;productTotal.value=data.total;productPage.value=data.page;loadedProducts.value=true
+        }
+      }catch(e:unknown){if(request===productFetch && tab.value==='products')throw e}
+      finally{if(request===productFetch)loadingProducts.value=false}
     }
     if(tab.value==='chat') threads.value=(await http.get<Thread[]>('/support/chat')).data
   }catch(e:unknown){error.value=errorText(e)}
+}
+function applyProductFilters(){
+  appliedProductQuery.value=productQuery.value.trim();productPage.value=1;void refresh()
+}
+function goToProductPage(page:number){
+  if(page===productPage.value)return
+  productPage.value=page;void refresh()
+}
+function showRecentProduct(status:0|1){
+  productStatus.value=status;productQuery.value='';appliedProductQuery.value='';productPage.value=1
 }
 onMounted(()=>void refresh())
 async function act(work:()=>Promise<unknown>){
@@ -85,7 +113,7 @@ function publishDraft(row:Product){
       }})
       delete publishKeys.value[row.id]
       draftNotice.value=`「${row.name}」首次发布已确认。`
-      productStatus.value=1
+      showRecentProduct(1)
       await refresh()
     }catch(e:unknown){
       const status=isAxiosError(e)?e.response?.status:undefined
@@ -123,7 +151,7 @@ async function saveProductDraft(){
     }})
     draftAttempt.value=null;productDraft.value=initialDraft();draftOpen.value=false
     draftNotice.value=`草稿 ${data.productId} 已保存，尚未上架。`
-    productStatus.value=0
+    showRecentProduct(0)
     await refresh()
   }catch(e:unknown){
     const status=isAxiosError(e)?e.response?.status:undefined
@@ -163,12 +191,18 @@ function exit(){
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
-        <el-select v-model="productStatus" aria-label="商品状态" class="staff-filter" @change="refresh">
+        <el-select v-model="productStatus" aria-label="商品状态" class="staff-filter" @change="applyProductFilters">
           <el-option label="全部状态" value="all" /><el-option label="草稿" :value="0" />
           <el-option label="已上架" :value="1" /><el-option label="已下架" :value="2" />
         </el-select>
+        <form class="staff-product-search" @submit.prevent="applyProductFilters">
+          <el-input v-model="productQuery" aria-label="商品名称筛选" placeholder="按商品名称筛选" maxlength="80" clearable @clear="applyProductFilters" />
+          <el-button native-type="submit">筛选商品</el-button>
+        </form>
       </div>
       <p v-if="draftNotice" role="status">{{ draftNotice }}</p>
+      <p v-if="loadingProducts" aria-live="polite">正在加载商品…</p>
+      <p v-else-if="loadedProducts&&!products.length&&!error">没有符合条件的商品。</p>
       <article v-for="p in products" :key="p.id" class="commerce-panel staff-row">
         <span>{{ p.name }} · {{ priceLabel(p.priceCents/100) }}</span>
         <div v-if="p.status===0" class="staff-draft-actions">
@@ -181,6 +215,12 @@ function exit(){
         </div>
         <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
       </article>
+      <div v-if="loadedProducts&&productTotal" class="staff-catalog-pager" aria-label="运营商品分页">
+        <span>共 {{ productTotal }} 条商品</span>
+        <el-pagination :current-page="productPage" :page-size="productPageSize" :total="accessibleProductTotal"
+          :disabled="loadingProducts" layout="prev, pager, next" @current-change="goToProductPage" />
+        <span v-if="productTotal>accessibleProductTotal">请缩小筛选范围以查看更多。</span>
+      </div>
       <el-dialog v-model="draftOpen" title="新建商品草稿" width="570px" :close-on-click-modal="false" :close-on-press-escape="!fetchingDraft" :show-close="!fetchingDraft">
         <p>先填写商品和首个规格。草稿不能下单；库存与上架将在后续步骤处理。</p>
         <p v-if="draftError" role="alert">{{ draftError }}</p>
@@ -231,5 +271,7 @@ function exit(){
 .staff-row{display:flex;justify-content:space-between;align-items:center}
 .staff-draft-actions{display:flex;align-items:center;gap:10px}
 .staff-filter{width:132px}
+.staff-product-search,.staff-catalog-pager{display:flex;align-items:center;gap:8px}
+.staff-product-search{width:310px}
 .staff-chat form{display:flex;gap:8px}
 </style>
