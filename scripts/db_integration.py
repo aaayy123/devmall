@@ -11,9 +11,12 @@ import pymysql
 ENV = os.environ
 MODE = ENV["DEVMALL_DB_MODE"]
 PREFIX = ENV["DEVMALL_DB_PREFIX"]
+SERIES = ENV.get("DEVMALL_DB_TEST_SERIES") or "8.0"
 DOMAINS = (Path(__file__).resolve().parents[1]/"deploy/db/domains.txt").read_text().split()
 if (MODE, PREFIX) not in {("dev", "stage2d"), ("prod", "stage2p")}:
     raise SystemExit("Use the isolated stage2d/stage2p scratch schemas; never use a live database.")
+if SERIES not in {"8.0", "8.4"}:
+    raise SystemExit("Unsupported disposable MySQL series.")
 BUYER, OTHER = 810000000000000001, 810000000000000002
 
 def connect(domain=None, role="app"):
@@ -55,7 +58,12 @@ def test_history_and_accounts():
         rejects(lambda: q(db, "DELETE FROM admin_audit_log WHERE 1=0"), 1142)
     with connect("user", "migrator") as db:
         rejects(lambda: q(db, f"SELECT * FROM {PREFIX}_product.product"), 1044, 1142)
-    assert re.fullmatch(r"8\.0\..*", str(server_version()))
+    actual = str(server_version())
+    assert matches_mysql_series(actual, SERIES), f"Expected MySQL {SERIES}.x; received {actual!r}"
+
+
+def matches_mysql_series(version, series):
+    return re.fullmatch(re.escape(series) + r"\.\d+(?:[.-][A-Za-z0-9.-]+)?", version) is not None
 
 def server_version():
     with connect(role="admin") as db:

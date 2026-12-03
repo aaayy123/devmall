@@ -1,9 +1,9 @@
 name: MySQL LTS Candidate
 on:
   push:
-    paths: ['.github/workflows/mysql-lts-candidate.yml', 'scripts/mysql-ci-image.sh', 'scripts/db-ci.sh', 'deploy/db/**', 'server/**/db/**']
+    paths: ['.github/workflows/mysql-lts-candidate.yml', 'scripts/mysql-ci-image.sh', 'scripts/db-ci.sh', 'scripts/db_integration.py', 'deploy/db/**', 'server/**/db/**']
   pull_request:
-    paths: ['.github/workflows/mysql-lts-candidate.yml', 'scripts/mysql-ci-image.sh', 'scripts/db-ci.sh', 'deploy/db/**', 'server/**/db/**']
+    paths: ['.github/workflows/mysql-lts-candidate.yml', 'scripts/mysql-ci-image.sh', 'scripts/db-ci.sh', 'scripts/db_integration.py', 'deploy/db/**', 'server/**/db/**']
 permissions: {contents: read}
 env:
   DEVMALL_DB_TEST_SERIES: '8.4'
