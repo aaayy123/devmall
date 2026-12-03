@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { isAxiosError } from 'axios'
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from 'element-plus'
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/es/components/dialog/style/css'
+import 'element-plus/es/components/form/style/css'
+import 'element-plus/es/components/form-item/style/css'
+import 'element-plus/es/components/input/style/css'
+import 'element-plus/es/components/input-number/style/css'
+import 'element-plus/es/components/option/style/css'
+import 'element-plus/es/components/select/style/css'
+import 'element-plus/es/components/tag/style/css'
 import { errorText, http } from '@/api/http'
 import { priceLabel } from '@/data/storefront'
 import { useDemoCommerce } from '@/stores/demoCommerce'
@@ -14,6 +25,8 @@ const isOps=computed(()=>props.mode==='operator')
 const current=computed(()=>isOps.value?commerce.operationOrders:commerce.supportOrders)
 const tab=ref<'products'|'chat'|'orders'>(isOps.value?'products':'chat')
 interface Product {id:string; name:string; priceCents:number; status:number}
+interface Category {id:string; parentId:string|null; label:string}
+interface ProductDraft {categoryId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
 interface Thread {id:string;name:string;messages:{id:string;text:string;sender:string}[]}
 const products=ref<Product[]>([])
 const threads=ref<Thread[]>([])
@@ -21,6 +34,17 @@ const active=ref('')
 const draft=ref('')
 const error=ref('')
 const busy=ref(false)
+const catalogLoading=ref(false)
+const fetchingDraft=ref(false)
+const draftOpen=ref(false)
+const draftError=ref('')
+const draftNotice=ref('')
+const categories=ref<Category[]>([])
+const initialDraft=():ProductDraft=>({categoryId:'',name:'',summary:'',spec:'',saleCents:undefined,listCents:undefined})
+const productDraft=ref(initialDraft())
+const draftAttempt=ref<{key:string;body:ProductDraft}|null>(null)
+const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).map(c=>[c.id,c.label])))
+const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
 function setTab(next:'products'|'chat'|'orders'){tab.value=next;void refresh()}
 async function refresh(){
@@ -40,6 +64,42 @@ async function act(work:()=>Promise<unknown>){
 }
 function shopStatus(row:Product){
   void act(async()=>{await http.patch('/operations/products/'+row.id+'/visibility',{visible:row.status!==1});await refresh()})
+}
+async function openProductDraft(){
+  draftOpen.value=true
+  if(categories.value.length||catalogLoading.value)return
+  catalogLoading.value=true
+  draftError.value=''
+  try{categories.value=(await http.get<{categories:Category[]}>('/catalog')).data.categories}
+  catch(e:unknown){draftError.value=errorText(e)}
+  finally{catalogLoading.value=false}
+}
+async function saveProductDraft(){
+  if(fetchingDraft.value)return
+  draftError.value=''
+  if(!draftAttempt.value){
+    const {name,spec,categoryId,summary,saleCents,listCents}=productDraft.value
+    if(!name.trim()||!spec.trim()||!categoryId||saleCents===undefined||listCents===undefined
+      ||!Number.isSafeInteger(saleCents)||!Number.isSafeInteger(listCents)||saleCents<1||listCents<saleCents||listCents>100_000_000){
+      draftError.value='请填齐商品和规格，售价至少 1 分，划线价不低于售价。'
+      return
+    }
+    draftAttempt.value={key:crypto.randomUUID(),body:{name,spec,categoryId,summary,saleCents,listCents}}
+  }
+  const {key,body}=draftAttempt.value
+  fetchingDraft.value=true
+  try{
+    const {data}=await http.post<{productId:string;skuId:string}>('/operations/products/drafts',body,{headers:{
+      'Idempotency-Key':key,'X-Request-Nonce':crypto.randomUUID(),'X-Request-Time':Date.now(),
+    }})
+    draftAttempt.value=null;productDraft.value=initialDraft();draftOpen.value=false
+    draftNotice.value=`草稿 ${data.productId} 已保存，尚未上架。`
+    await refresh()
+  }catch(e:unknown){
+    const status=isAxiosError(e)?e.response?.status:undefined
+    if(status===400||status===403||status===409)draftAttempt.value=null
+    draftError.value=errorText(e)+(draftAttempt.value?' 重试会使用原请求，不会重复创建。':'')
+  }finally{fetchingDraft.value=false}
 }
 function ship(id:string){
   void act(async()=>{await http.post('/operations/orders/'+id+'/ship');await refresh()})
@@ -71,10 +131,38 @@ function exit(){
     </div>
     <p v-if="error||commerce.error" role="alert">{{ error||commerce.error }}</p>
     <div v-if="tab==='products'" class="commerce-stack">
+      <div class="staff-nav">
+        <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
+      </div>
+      <p v-if="draftNotice" role="status">{{ draftNotice }}</p>
       <article v-for="p in products" :key="p.id" class="commerce-panel staff-row">
         <span>{{ p.name }} · {{ priceLabel(p.priceCents/100) }}</span>
-        <button class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
+        <el-tag v-if="p.status===0" type="info">草稿 · 未上架</el-tag>
+        <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
       </article>
+      <el-dialog v-model="draftOpen" title="新建商品草稿" width="570px" :close-on-click-modal="false" :close-on-press-escape="!fetchingDraft" :show-close="!fetchingDraft">
+        <p>先填写商品和首个规格。草稿不能下单；库存与上架将在后续步骤处理。</p>
+        <p v-if="draftError" role="alert">{{ draftError }}</p>
+        <el-form :model="productDraft" label-width="115px" :disabled="fetchingDraft||!!draftAttempt" @submit.prevent="saveProductDraft">
+          <el-form-item label="商品名称"><el-input v-model="productDraft.name" aria-label="商品名称" maxlength="128" /></el-form-item>
+          <el-form-item label="二级分类">
+            <el-select v-model="productDraft.categoryId" aria-label="二级分类" :loading="catalogLoading" placeholder="请选择二级分类">
+              <el-option v-for="c in leafCategories" :key="c.id" :value="c.id" :label="`${parentNames.get(c.parentId??'')} / ${c.label}`" />
+            </el-select>
+            <el-button v-if="!categories.length&&!catalogLoading" link @click="openProductDraft">重试加载分类</el-button>
+          </el-form-item>
+          <el-form-item label="商品简介"><el-input v-model="productDraft.summary" aria-label="商品简介" maxlength="255" /></el-form-item>
+          <el-form-item label="首个规格"><el-input v-model="productDraft.spec" aria-label="首个规格" maxlength="128" /></el-form-item>
+          <el-form-item label="售价（分）"><el-input-number v-model="productDraft.saleCents" aria-label="售价（分）" :min="1" :max="100_000_000" :precision="0" /></el-form-item>
+          <el-form-item label="划线价（分）"><el-input-number v-model="productDraft.listCents" aria-label="划线价（分）" :min="1" :max="100_000_000" :precision="0" /></el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button :disabled="fetchingDraft" @click="draftOpen=false">关闭</el-button>
+          <el-button type="primary" :loading="fetchingDraft" :disabled="(!leafCategories.length&&!draftAttempt)||catalogLoading" @click="saveProductDraft">
+            {{ draftAttempt&&!fetchingDraft?'重试保存':'保存草稿' }}
+          </el-button>
+        </template>
+      </el-dialog>
     </div>
     <div v-if="tab==='orders'" class="commerce-stack">
       <OrderPager :scope="mode" />

@@ -167,17 +167,17 @@
     <update id="visibility">
         UPDATE product p JOIN shop h ON h.id=p.shop_id
         SET p.status=#{status},p.published_at=IF(#{status}=1,UTC_TIMESTAMP(3),p.published_at),p.version=p.version+1
-        WHERE p.id=#{product} AND h.owner_user_id=#{owner} AND h.status=1 AND p.is_deleted=0 AND h.is_deleted=0
+        WHERE p.id=#{product} AND h.owner_user_id=#{owner} AND h.status=1 AND p.is_deleted=0 AND h.is_deleted=0 AND p.status IN (1,2)
     </update>
 
     <select id="operated" resultMap="Managed">
         SELECT id,name,category_id,shop_id,display_price,status FROM product
-        WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY id DESC LIMIT 100
+        WHERE shop_id=#{shop} AND is_deleted=0 ORDER BY (status=0) DESC,create_time DESC,id DESC LIMIT 100
     </select>
 
     <update id="operateVisibility">
         UPDATE product SET status=#{status},published_at=IF(#{status}=1,UTC_TIMESTAMP(3),published_at),version=version+1
-        WHERE id=#{product} AND shop_id=#{shop} AND is_deleted=0
+        WHERE id=#{product} AND shop_id=#{shop} AND is_deleted=0 AND status IN (1,2)
     </update>
 
     <select id="activeSelfShop" resultType="long">

@@ -1,0 +1,62 @@
+"""Verify draft persistence, role boundaries and concurrent replay in a guarded DEV fixture."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import json
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+from refinement_fixtures import BASE, Client, idem, sql
+
+path="/operations/products/drafts"
+buyer, support, operator, admin=Client(),Client(),Client(),Client()
+buyer.login("dev-buyer","DevBuyer-2026!")
+support.login("dev-support","DevSupport-2026!")
+staff=operator.login("dev-operator","DevOperator-2026!")
+admin.login("dev-admin","DevAdmin-2026!")
+marker="草稿QA-"+uuid4().hex[:12]
+body={"categoryId":"820000000000001022","name":marker,"summary":"仅草稿 ✨ ' 及符号","spec":"标准","saleCents":1234,"listCents":1500}
+Client().call(path,"POST",body,headers=idem(),status=401)
+for client in (buyer,support): client.call(path,"POST",body,headers=idem(),status=403)
+operator.call(path,"POST",body|{"shopId":"820000000000000001","actorId":"1"},headers=idem(),status=400)
+for edge in ({"name":"\u00a0\u200b"},{"name":"a"*129},{"saleCents":-1},{"saleCents":1.25},{"saleCents":2**63},
+             {"listCents":100},{"categoryId":"0"}):
+    operator.call(path,"POST",body|edge,headers=idem(),status=400)
+operator.call(path,"POST",body,headers=idem()|{"X-Request-Time":"1"},status=400)
+assert operator.call(path,"POST",body|{"categoryId":"820000000000001002"},headers=idem(),status=400)["code"]=="INVALID_DRAFT_CATEGORY"
+assert sql("product","SELECT COUNT(*) FROM product WHERE name=%s",(marker,))==((0,),)
+key=idem()
+created=operator.call(path,"POST",body,headers=key)
+assert operator.call(path,"POST",body,headers=idem()|{"Idempotency-Key":key["Idempotency-Key"]})==created
+assert operator.call(path,"POST",body|{"listCents":1501},headers=key,status=409)["code"]=="DRAFT_REQUEST_CONFLICT"
+assert operator.call(path,"POST",body,headers=idem()|{"X-Request-Nonce":key["X-Request-Nonce"]},status=409)["code"]=="DRAFT_REQUEST_CONFLICT"
+pid,sku=int(created["productId"]),int(created["skuId"])
+assert sql("product","SELECT p.status,s.status,p.summary FROM product p JOIN product_sku s ON s.product_id=p.id WHERE p.id=%s AND s.id=%s",(pid,sku))==((0,0,body["summary"]),)
+assert sql("product","SELECT shop_id,actor_id FROM catalog_draft_command WHERE product_id=%s",(pid,))==((820000000000000002,int(staff["id"])),)
+assert sql("stock","SELECT COUNT(*) FROM stock WHERE sku_id=%s",(sku,))==((0,),)
+listed=operator.call("/operations/products")
+assert listed and listed[0]["id"]==str(pid) and listed[0]["status"]==0,"The newest draft must remain visible ahead of seeded products"
+admin.call("/operations/products/drafts","POST",body|{"name":marker+" 管理员"},headers=key)
+operator.call(f"/operations/products/{pid}/visibility","PATCH",{"visible":True},status=404)
+Client().call(f"/catalog/products/{pid}",status=404)
+buyer.call(f"/cart/items/{sku}","POST",status=409)
+print("PASS roles, input boundaries, scoped audit, exact replay, no stock write and no public access or publication")
+
+# Exercise a clean key and independent connections; existing rate limits still apply.
+race_key=idem(); race_body=body|{"name":marker+" 并发"}
+headers=race_key|{"Authorization":"Bearer "+admin.token,"Content-Type":"application/json"}
+payload=json.dumps(race_body).encode("utf-8")
+def submit(_):
+    try: response=urlopen(Request(BASE+"/api/v1"+path,data=payload,headers=headers,method="POST"),timeout=12)
+    except HTTPError as error: response=error
+    with response:
+        row=json.load(response)
+        return response.status,row.get("productId")
+
+with ThreadPoolExecutor(max_workers=24) as pool: results=list(pool.map(submit,range(1000)))
+counts=Counter(code for code,_ in results)
+assert set(counts)<={200,429} and counts[200]>=2 and counts[429]>0,counts
+assert len({product for code,product in results if code==200})==1
+assert sql("product","SELECT COUNT(*) FROM product WHERE name=%s",(race_body["name"],))==((1,),)
+assert sql("product","SELECT COUNT(*) FROM catalog_draft_command d JOIN product p ON p.id=d.product_id JOIN product_sku s ON s.id=d.sku_id WHERE p.name=%s",(race_body["name"],))==((1,),)
+print(f"PASS {sum(counts.values())} concurrent-worker submissions: one product, SKU and audit; HTTP counts={dict(counts)}")
