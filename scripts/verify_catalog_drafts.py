@@ -46,6 +46,14 @@ def inventory(product, sku=None):
     return f"/operations/products/{product}/draft-inventory"+(f"/{sku}" if sku else "")
 
 initial=inventory(pid,sku)
+first_publish=f"/operations/products/{pid}/publish"
+publish_key=idem()
+Client().call(first_publish,"POST",headers=publish_key,status=401)
+for client in (buyer,support): client.call(first_publish,"POST",headers=publish_key,status=403)
+operator.call("/operations/products/820000000000002001/publish","POST",headers=idem(),status=404)
+operator.call(first_publish,"POST",headers=publish_key|{"X-Request-Time":"1"},status=400)
+assert operator.call(first_publish,"POST",headers=publish_key,status=409)["code"]=="DRAFT_STOCK_REQUIRED"
+assert sql("product","SELECT COUNT(*) FROM catalog_publication WHERE product_id=%s",(pid,))==((0,),)
 assert operator.call(inventory(pid))==[{"id":str(sku),"spec":"标准","initialQuantity":None}]
 Client().call(initial,"POST",{"quantity":6},headers=idem(),status=401)
 for client in (buyer,support):
@@ -69,6 +77,31 @@ assert sql("stock","SELECT actor_id,initial_qty FROM stock_initialization WHERE 
 Client().call(f"/catalog/products/{pid}",status=404)
 buyer.call(f"/cart/items/{sku}","POST",status=409)
 print("PASS draft stock scoped permissions, quantity boundaries, persisted balance and audit, changed request rejected; stays hidden")
+
+published=operator.call(first_publish,"POST",headers=publish_key)
+assert published=={"productId":str(pid),"activatedSkus":1}
+assert operator.call(first_publish,"POST",headers=publish_key)==published
+operator.call("/operations/products?status=3",status=400)
+assert any(r["id"]==str(pid) and r["status"]==1 for r in operator.call("/operations/products?status=1"))
+admin.call(first_publish,"POST",headers=publish_key,status=409)
+assert sql("product","SELECT shop_id,actor_id,sku_count FROM catalog_publication WHERE product_id=%s",(pid,))==((820000000000000002,int(staff["id"]),1),)
+assert sql("product","SELECT p.status,s.status,p.display_price FROM product p JOIN product_sku s ON s.product_id=p.id WHERE p.id=%s AND s.id=%s",(pid,sku))==((1,1,1234),)
+assert Client().call(f"/catalog/products/{pid}")[0]["available"]
+buyer.call(f"/cart/items/{sku}","POST")
+address=buyer.call("/addresses","POST",{"recipient":"发布验证","phone":"15500000026","address":"发布验收街六号"})
+new_order=buyer.call("/orders","POST",{"addressId":address["id"],"items":[{"skuId":str(sku),"quantity":1}],"removeFromCart":False},headers=idem())
+assert new_order["status"]==10 and new_order["totalCents"]==1234
+assert sql("stock","SELECT available_qty,reserved_qty FROM stock WHERE sku_id=%s",(sku,))==((5,1),)
+before=f"/operations/products/{pid}/visibility"
+operator.call(before,"PATCH",{"visible":False},status=204)
+assert operator.call(first_publish,"POST",headers=publish_key)==published
+Client().call(f"/catalog/products/{pid}",status=404)
+old=buyer.call("/orders/"+new_order["id"])
+assert old["totalCents"]==1234 and old["items"][0]["name"]==marker
+assert buyer.call("/orders/"+new_order["id"]+"/cancel","POST")["status"]==60
+assert sql("stock","SELECT available_qty,reserved_qty FROM stock WHERE sku_id=%s",(sku,))==((6,0),)
+buyer.call(f"/cart/items/{sku}","DELETE")
+print("PASS publication requires stock and scoped role; storefront/catalog, checkout snapshot, downlisting replay and stock release verified")
 
 # Exercise a clean key and independent connections; existing rate limits still apply.
 race_key=idem(); race_body=body|{"name":marker+" 并发"}
@@ -107,3 +140,21 @@ assert {amount for code,amount in results if code==200}=={100_000}
 assert sql("stock","SELECT capacity_qty,available_qty FROM stock WHERE sku_id=%s",(int(admin_sku),))==((100_000,100_000),)
 assert sql("stock","SELECT COUNT(*) FROM stock_initialization WHERE sku_id=%s",(int(admin_sku),))==((1,),)
 print(f"PASS {sum(counts.values())} concurrent-worker init requests: exactly one stock balance/audit, HTTP counts={dict(counts)}")
+
+path=f"/operations/products/{admin_pid}/publish"
+headers=idem()|{"Authorization":"Bearer "+admin.token,"Accept":"application/json"}
+def publish(_):
+    try: response=urlopen(Request(BASE+"/api/v1"+path,headers=headers,method="POST"),timeout=12)
+    except HTTPError as error: response=error
+    with response:
+        row=json.load(response)
+        return response.status,row.get("productId")
+
+with ThreadPoolExecutor(max_workers=24) as pool: results=list(pool.map(publish,range(1000)))
+counts=Counter(code for code,_ in results)
+assert set(counts)=={200,429} and counts[200]>=2,counts
+assert {p for code,p in results if code==200}=={admin_pid}
+assert sql("product","SELECT COUNT(*) FROM catalog_publication WHERE product_id=%s",(int(admin_pid),))==((1,),)
+assert sql("product","SELECT p.status,s.status,p.version,s.version FROM product p JOIN product_sku s ON s.product_id=p.id WHERE p.id=%s AND s.id=%s",(int(admin_pid),int(admin_sku)))==((1,1,1,1),)
+assert sql("stock","SELECT available_qty FROM stock WHERE sku_id=%s",(int(admin_sku),))==((100_000,),)
+print(f"PASS {sum(counts.values())} concurrent-worker publish requests: one audited state change; HTTP counts={dict(counts)}")

@@ -12,6 +12,7 @@ import java.util.Set;
 
 /** Stage 2 runner. Spring services will use the same locations under their own credentials. */
 public final class MigrationRunner {
+    private static final Set<String> ITERATION_AUDITS = Set.of("catalog_draft_command", "stock_initialization", "catalog_publication");
     private static String env(String key, String fallback) {
         return System.getenv().getOrDefault(key, fallback);
     }
@@ -90,11 +91,11 @@ public final class MigrationRunner {
                 if (Set.of("flyway_schema_history", "undo_log").contains(table)) continue;
                 // Restrict append-only security audit tables at the DB privilege level.
                 var scopedTable = ident(db) + "." + ident(table);
-                if (Set.of("catalog_draft_command", "stock_initialization").contains(table)) {
+                if (ITERATION_AUDITS.contains(table)) {
                     // Bring pre-release environments that already granted all DML to this table into alignment.
                     stmt.execute("REVOKE IF EXISTS UPDATE, DELETE ON " + scopedTable + " FROM " + principal);
                 }
-                var rights = Set.of("admin_audit_log", "user_login_log", "catalog_draft_command", "stock_initialization").contains(table)
+                var rights = (ITERATION_AUDITS.contains(table) || Set.of("admin_audit_log", "user_login_log").contains(table))
                         ? "SELECT, INSERT" : "SELECT, INSERT, UPDATE, DELETE";
                 stmt.execute("GRANT " + rights + " ON " + scopedTable + " TO " + principal);
             }

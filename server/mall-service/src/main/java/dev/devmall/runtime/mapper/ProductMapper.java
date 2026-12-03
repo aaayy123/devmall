@@ -30,7 +30,7 @@ public interface ProductMapper {
     List<AdminShop> platformShops();
     List<Managed> managed(@Param("owner") long owner);
     int visibility(@Param("owner") long owner, @Param("product") long product, @Param("status") int status);
-    List<Managed> operated(@Param("shop") long shop);
+    List<Managed> operated(@Param("shop") long shop,@Param("status") Integer status);
     List<DraftSku> draftSkus(@Param("shop") long shop,@Param("product") long product);
     boolean ownsDraftSku(@Param("shop") long shop,@Param("product") long product,@Param("sku") long sku);
     int operateVisibility(@Param("shop") long shop, @Param("product") long product, @Param("status") int status);

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CatalogPublicationMapper">
+    <resultMap id="Publication" type="dev.devmall.runtime.mapper.CatalogPublicationMapper$Publication">
+        <constructor>
+            <arg column="actor_id" javaType="_long"/><arg column="request_key" javaType="string"/>
+            <arg column="sku_count" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Variant" type="dev.devmall.runtime.mapper.CatalogPublicationMapper$Variant">
+        <constructor>
+            <arg column="id" javaType="_long"/><arg column="sale_price" javaType="_long"/><arg column="status" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <sql id="scopedState">
+        SELECT p.status FROM product p JOIN storefront_config c ON c.slot=1 AND c.shop_id=p.shop_id
+        JOIN shop h ON h.id=c.shop_id
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.is_deleted=0 AND h.status=1 AND h.is_deleted=0
+    </sql>
+    <sql id="activeSkuRows">
+        SELECT s.id,s.sale_price,s.status FROM product_sku s JOIN product p ON p.id=s.product_id
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.is_deleted=0 AND s.is_deleted=0 ORDER BY s.id LIMIT 31
+    </sql>
+    <select id="recorded" resultMap="Publication">
+        SELECT actor_id,request_key,sku_count FROM catalog_publication
+        WHERE shop_id=#{shop} AND product_id=#{product}
+    </select>
+    <select id="state" resultType="int"><include refid="scopedState"/></select>
+    <select id="lockState" resultType="int"><include refid="scopedState"/> FOR UPDATE</select>
+    <select id="variants" resultMap="Variant"><include refid="activeSkuRows"/></select>
+    <select id="lockVariants" resultMap="Variant"><include refid="activeSkuRows"/> FOR UPDATE</select>
+    <insert id="record">
+        INSERT INTO catalog_publication (product_id,shop_id,actor_id,request_key,nonce_hash,sku_count)
+        VALUES (#{c.product},#{c.shop},#{c.actor},#{c.key},#{c.nonceHash},#{c.skuCount})
+    </insert>
+    <update id="enableVariants">
+        UPDATE product_sku s JOIN product p ON p.id=s.product_id SET s.status=1,s.version=s.version+1
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.status=0 AND p.is_deleted=0 AND s.status=0 AND s.is_deleted=0
+    </update>
+    <update id="publish">
+        UPDATE product SET status=1,display_price=#{minPrice},published_at=UTC_TIMESTAMP(3),version=version+1
+        WHERE id=#{product} AND shop_id=#{shop} AND status=0 AND is_deleted=0
+    </update>
+</mapper>

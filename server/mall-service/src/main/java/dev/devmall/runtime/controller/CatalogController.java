@@ -91,7 +91,7 @@ public class CatalogController {
         catalog.visibility(Ids.user(jwt),Ids.read(id),in.visible());return ResponseEntity.noContent().build();
     }
     @GetMapping("/operations/products") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
-    public List<CatalogService.Managed> operated(){return catalog.operated();}
+    public List<CatalogService.Managed> operated(@RequestParam(required=false) Integer status){return catalog.operated(status);}
     @PatchMapping("/operations/products/{id}/visibility") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
     public ResponseEntity<Void> operateVisibility(@PathVariable String id,@Valid @RequestBody Visibility in){
         catalog.operateVisibility(Ids.read(id),in.visible());

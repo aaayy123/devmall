@@ -108,8 +108,9 @@ public class CatalogServiceImpl implements CatalogService {
     @Override
     public List<String> hot() { return searchMapper.hot(); }
     @Override
-    public List<Managed> operated(){
-        return managedViews(productMapper.operated(policy.requiredShop()));
+    public List<Managed> operated(Integer status){
+        if(status!=null && (status<0 || status>2)) throw Fault.bad("INVALID_PAGE");
+        return managedViews(productMapper.operated(policy.requiredShop(),status));
     }
     @Override
     public void operateVisibility(long product,boolean live){
