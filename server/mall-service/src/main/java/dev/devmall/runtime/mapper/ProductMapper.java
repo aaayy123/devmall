@@ -15,6 +15,7 @@ public interface ProductMapper {
     record AdminShop(String id, String name, String ownerId, int status, long productCount) {}
     record Managed(String id, String name, String category, String shopId, long priceCents, int status) {}
     record DraftSku(long sku,String label) {}
+    record OperationsPageQuery(long shop,Integer status,String keyword) {}
 
     List<Row> legacyFeed(@Param("keyword") String keyword, @Param("shop") Long shop);
     List<Row> variants(@Param("product") long product, @Param("shop") Long shop);
@@ -31,6 +32,8 @@ public interface ProductMapper {
     List<Managed> managed(@Param("owner") long owner);
     int visibility(@Param("owner") long owner, @Param("product") long product, @Param("status") int status);
     List<Managed> operated(@Param("shop") long shop,@Param("status") Integer status);
+    long operationsCount(@Param("q") OperationsPageQuery query);
+    List<Managed> operationsPage(@Param("q") OperationsPageQuery query,@Param("offset") long offset,@Param("size") int size);
     List<DraftSku> draftSkus(@Param("shop") long shop,@Param("product") long product);
     boolean ownsDraftSku(@Param("shop") long shop,@Param("product") long product,@Param("sku") long sku);
     int operateVisibility(@Param("shop") long shop, @Param("product") long product, @Param("status") int status);

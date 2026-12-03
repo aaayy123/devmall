@@ -3,6 +3,7 @@ package dev.devmall.runtime.config;
 import dev.devmall.runtime.mapper.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods=false)
@@ -25,6 +26,13 @@ class PersistenceConfig {
     @Bean CartCleanupMapper cartCleanupMapper(DomainDatabase db){ return db.mapper("order",CartCleanupMapper.class); }
     @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
     @Bean TransactionTemplate productTx(DomainDatabase db){ return db.transactions("product"); }
+    @Bean TransactionTemplate productReadTx(DomainDatabase db){
+        var tx=new TransactionTemplate(java.util.Objects.requireNonNull(db.transactions("product").getTransactionManager()));
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setTimeout(3);
+        return tx;
+    }
     @Bean CatalogDraftMapper catalogDraftMapper(DomainDatabase db){ return db.mapper("product",CatalogDraftMapper.class); }
     @Bean CatalogPublicationMapper catalogPublicationMapper(DomainDatabase db){ return db.mapper("product",CatalogPublicationMapper.class); }
     @Bean SearchMapper searchMapper(DomainDatabase db){ return db.mapper("search",SearchMapper.class); }
