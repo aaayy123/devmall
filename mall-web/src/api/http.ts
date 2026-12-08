@@ -91,6 +91,10 @@ const messages: Record<string, string> = {
   PAYMENT_SIMULATED_FAILURE: '本次模拟支付失败，未扣款。可在有效期内重试。',
   FORBIDDEN: '当前账号没有此操作权限。',
   NOT_FOUND: '记录不存在或已不可访问。',
+  METHOD_NOT_ALLOWED: '当前接口不支持此操作，请刷新页面。',
+  NOT_ACCEPTABLE: '无法按请求的格式返回结果，请刷新页面。',
+  BODY_TOO_LARGE: '提交内容过大，请减少内容后重试。',
+  UNSUPPORTED_MEDIA_TYPE: '提交格式不受支持，请检查后重试。',
   RATE_LIMITED: '操作太频繁，请稍后再试。',
   INSUFFICIENT_STOCK: '库存不足，请调整数量再试。',
   PRODUCT_UNAVAILABLE: '商品已下架或暂不可售。',
@@ -102,6 +106,7 @@ const messages: Record<string, string> = {
   ADDRESS_LIMIT: '最多可保存 30 个地址。',
   PAYMENT_DISABLED: '当前环境未启用开发沙箱支付。',
   TRY_AGAIN: '服务暂不可用。请稍后重试或刷新确认结果。',
+  INTERNAL_ERROR: '服务处理出现异常，请先刷新确认操作结果。',
 }
 export function errorText(err: unknown) {
   if (axios.isAxiosError(err)) {
