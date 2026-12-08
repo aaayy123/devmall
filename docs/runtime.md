@@ -2,9 +2,9 @@
 
 本版将原有 Vue 界面从浏览器模拟数据接到 Java 21 / Spring Boot 3、MySQL 8、Redis。当前默认自营：匿名浏览 / 本地加购 → 登录合并 → 地址和提交订单 → 开发沙箱支付 → 运营发货 → 顾客确认收货 → 管理员查单。数据库中的下单和支付状态是真实持久化的；**沙箱不产生真实交易或扣款**。现有样式、页面结构和三端路由保留，账号角色由服务端决定。
 
-## 本机启动（PowerShell 7）
+## 本机启动（Windows PowerShell）
 
-准备本机 MySQL 8、Redis、Node、pnpm、Maven 和 JDK 21。第一次或数据库版本升级时用 `-Step up`：先运行 Flyway，自动建库、建表、授权并写入 DEV 种子，成功后才启动 API。第二次执行会校验历史迁移，不重复初始化数据。迁移阶段如未从当前终端提供 `MYSQL_ROOT_PASSWORD`，会交互询问 MySQL 管理账号的密码；API 阶段只使用各库的 DML 账号，不继承管理员或迁移口令。
+准备本机 MySQL 8、Redis、Python、Node、pnpm、Maven 和 JDK 21。第一次启动或数据库版本升级时，`-Step up` 会先运行 Flyway，自动建库、建表、授权并写入 DEV 种子，成功后再启动 API。再次执行会校验迁移历史。未设置 `MYSQL_ROOT_PASSWORD` 时，脚本会交互询问 MySQL 管理员密码。API 使用各库的应用账号。
 
 ```powershell
 # 项目根目录；首次可传 -DatabasePort、-RedisPort、-DatabasePrefix 创建配置。
@@ -14,9 +14,9 @@
 .\scripts\run-local.ps1 -Step web
 ```
 
-只建库或升级可用 `-Step init`；库已就绪时可用 `-Step api`，不需要管理员密码。首次本地初始化生成忽略提交的 `.env`，不保存 MySQL 管理员口令；要连接不同实例，用 `-EnvFile` 另建配置，不覆盖原库的密码或加密密钥。生产默认启用 HTTPS Cookie、验证数据库 TLS、不启动模拟支付。
+`-Step init` 只建库或升级，`-Step api` 启动已有库的 API，`-Step validate` 使用迁移账号校验各库已应用的 Flyway 版本和校验和。校验无需 MySQL 管理员密码。首次初始化会生成忽略提交的 `.env`。连接另一个实例时，可以用 `-EnvFile` 指定独立的配置文件。
 
-本次在项目专用的本机 MySQL 8 实例上建了 `devmall2_*` 十个开发库（`127.0.0.1:50176`；Redis `127.0.0.1:50177`），未改先前的 `devmall_*`。本地现有 `.env` 已指向新库。默认 API `http://127.0.0.1:8080`；健康地址 `/api/v1/health` 检查 MySQL 用户库和 Redis。已有本机 MySQL 实例时，可以通过首次参数选择对应端口和未使用的数据库前缀。
+Maven 已安装但未加入 `PATH` 时，传入 `-MavenPath` 指向现有的 `mvn.cmd`，例如 IntelliJ IDEA 自带的 Maven。要复用现有依赖缓存，用 `-MavenRepository` 指定目录。首次初始化默认连接 MySQL `127.0.0.1:3306` 和 Redis `127.0.0.1:6379`，并创建 `devmall_*` 库。默认 API 在 `127.0.0.1:8080`，`/api/v1/health` 检查 MySQL 用户库和 Redis。
 
 Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker compose --env-file .env.compose -f deploy/compose.yaml --profile runtime up -d --build`。迁移容器成功后才启动 API；配置仅供本地开发。
 
