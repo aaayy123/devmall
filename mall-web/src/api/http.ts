@@ -13,15 +13,21 @@ export interface AccountResponse {
 }
 export type RegistrationChannel = 'email' | 'phone'
 interface Access { accessToken: string; account: AccountResponse }
+type SessionRequest = InternalAxiosRequestConfig & { sessionGeneration?: number; retried?: boolean }
 export const http = axios.create({ baseURL: '/api/v1', timeout: 12_000, withCredentials: true })
 const sessionHttp = axios.create({
   baseURL: '/api/v1', timeout: 12_000, withCredentials: true, headers: { 'X-DevMall-Session': '1' },
 })
 let bearer = ''
+let accountId: string | undefined
+let sessionGeneration = 0
 let listener: (account: AccountResponse | null) => void = () => {}
-let pending: Promise<AccountResponse | null> | undefined
+let pending: { generation: number; result: Promise<AccountResponse | null> } | undefined
 export function watchAccount(handler: typeof listener) { listener = handler }
-function apply(value: Access | null) {
+function apply(value: Access | null, newSession = false) {
+  const nextId = value?.account.id
+  if (newSession || accountId !== nextId) sessionGeneration++
+  accountId = nextId
   bearer = value?.accessToken ?? ''
   listener(value?.account ?? null)
   return value?.account ?? null
@@ -30,39 +36,56 @@ function serializeSession<T>(work: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request('devmall:session', work) : work()
 }
 export function refreshSession() {
-  if (!pending) {
-    pending = serializeSession(() => sessionHttp.post<Access>('/auth/refresh')).then(({data}) => apply(data)).catch((err) => {
+  const generation = sessionGeneration
+  if (pending?.generation === generation) return pending.result
+  const result = serializeSession(async () => {
+    if (generation !== sessionGeneration) return null
+    try {
+      const { data } = await sessionHttp.post<Access>('/auth/refresh')
+      return generation === sessionGeneration ? apply(data) : null
+    } catch (err: unknown) {
+      if (generation !== sessionGeneration) return null
       if (axios.isAxiosError(err) && err.response?.status === 401) return apply(null)
       throw err
-    }).finally(() => { pending = undefined })
-  }
-  return pending
+    }
+  }).finally(() => { if (pending?.result === result) pending = undefined })
+  pending = { generation, result }
+  return result
 }
 export async function login(identifier: string, password: string) {
   const normalized = identifier.normalize('NFKC').trim()
   const field = normalized.includes('@') ? 'email' : /^(?:\+86)?1[3-9]\d{9}$/.test(normalized) ? 'phone' : 'username'
-  return apply((await sessionHttp.post<Access>('/auth/login', { [field]: normalized, password })).data)
+  return serializeSession(async () => {
+    const { data } = await sessionHttp.post<Access>('/auth/login', { [field]: normalized, password })
+    return apply(data, true)
+  })
 }
 export async function register(nickname: string, channel: RegistrationChannel, identifier: string, password: string) {
   await sessionHttp.post('/auth/register', { nickname, [channel]: identifier, password })
 }
-export function resetSession() { apply(null) }
+export function resetSession() { apply(null, true) }
 export async function logout() {
-  await serializeSession(() => sessionHttp.post('/auth/logout'))
-  apply(null)
+  await serializeSession(async () => {
+    await sessionHttp.post('/auth/logout')
+    resetSession()
+  })
 }
 
-http.interceptors.request.use((config) => {
-  if (bearer) config.headers.set('Authorization', 'Bearer ' + bearer)
+http.interceptors.request.use((config: SessionRequest) => {
+  if (bearer) {
+    config.sessionGeneration = sessionGeneration
+    config.headers.set('Authorization', 'Bearer ' + bearer)
+  }
   return config
-})
+}, undefined, { synchronous: true })
 http.interceptors.response.use((response) => response, async (err: unknown) => {
   if (!axios.isAxiosError(err) || err.response?.status !== 401 || !bearer || !err.config) throw err
-  const config = err.config as InternalAxiosRequestConfig & { retried?: boolean }
-  if (config.retried) throw err
+  const config = err.config as SessionRequest
+  if (config.retried || config.sessionGeneration !== sessionGeneration) throw err
   config.retried = true
   const previous = config.headers.get('Authorization')
   if (previous === 'Bearer ' + bearer && !(await refreshSession())) throw err
+  if (!bearer || config.sessionGeneration !== sessionGeneration) throw err
   return http(config)
 })
 
