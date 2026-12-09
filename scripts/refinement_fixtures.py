@@ -7,7 +7,6 @@ import time
 import uuid
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPCookieProcessor
-import pymysql
 
 BASE=os.environ.get("DEVMALL_REFINEMENT_BASE","http://127.0.0.1:18082")
 if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[1-9]\d{1,4}",BASE):
@@ -17,6 +16,8 @@ if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or PREFIX not in {"ref
     raise SystemExit("Verification writes only to the isolated refdev or catalog-QA schemas.")
 
 def mysql(domain):
+    import pymysql
+
     if domain not in {"user","product","cart","order","stock","payment","message"}: raise ValueError(domain)
     return pymysql.connect(host="127.0.0.1",port=int(os.environ["DEVMALL_DB_PORT"]),
         user=f"{PREFIX}_{domain}_app",password=os.environ[f"DEVMALL_{domain.upper()}_APP_PASSWORD"],

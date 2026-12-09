@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CatalogEditMapper">
+    <resultMap id="Product" type="dev.devmall.runtime.mapper.CatalogEditMapper$Product">
+        <constructor>
+            <arg column="id" javaType="_long"/><arg column="version" javaType="_long"/>
+            <arg column="status" javaType="_int"/><arg column="category_id" javaType="_long"/>
+            <arg column="brand_id" javaType="java.lang.Long"/><arg column="name" javaType="string"/>
+            <arg column="summary" javaType="string"/><arg column="display_price" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Variant" type="dev.devmall.runtime.mapper.CatalogEditMapper$Variant">
+        <constructor>
+            <arg column="id" javaType="_long"/><arg column="spec_label" javaType="string"/>
+            <arg column="sale_price" javaType="_long"/><arg column="list_price" javaType="_long"/>
+            <arg column="status" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="scopedProduct">
+        SELECT p.id,p.version,p.status,p.category_id,p.brand_id,p.name,p.summary,p.display_price
+        FROM product p JOIN storefront_config c ON c.slot=1 AND c.shop_id=p.shop_id
+        JOIN shop h ON h.id=p.shop_id
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.is_deleted=0 AND h.status=1 AND h.is_deleted=0
+    </sql>
+    <sql id="scopedVariants">
+        FROM product_sku s JOIN product p ON p.id=s.product_id
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.is_deleted=0 AND s.is_deleted=0
+    </sql>
+    <select id="read" resultMap="Product"><include refid="scopedProduct"/></select>
+    <select id="lockProduct" resultMap="Product"><include refid="scopedProduct"/> FOR UPDATE</select>
+    <select id="page" resultMap="Variant">
+        SELECT s.id,s.spec_label,s.sale_price,s.list_price,s.status <include refid="scopedVariants"/>
+        AND s.id&gt;#{after} ORDER BY s.id LIMIT #{limit}
+    </select>
+    <select id="variant" resultMap="Variant">
+        SELECT s.id,s.spec_label,s.sale_price,s.list_price,s.status <include refid="scopedVariants"/> AND s.id=#{sku}
+    </select>
+    <select id="activeCategory" resultType="long">
+        SELECT c.id FROM category c JOIN category p ON p.id=c.parent_id
+        WHERE c.id=#{category} AND c.status=1 AND c.is_deleted=0 AND p.parent_id IS NULL
+            AND p.status=1 AND p.is_deleted=0 FOR SHARE
+    </select>
+    <select id="activeBrand" resultType="long">
+        SELECT id FROM brand WHERE id=#{brand} AND is_deleted=0 FOR SHARE
+    </select>
+    <select id="countVariants" resultType="_long">
+        SELECT COUNT(*) <include refid="scopedVariants"/>
+    </select>
+    <select id="countSpec" resultType="_long">
+        SELECT COUNT(*) <include refid="scopedVariants"/> AND s.spec_label=#{spec}
+    </select>
+    <insert id="insertDraftVariant">
+        INSERT INTO product_sku (id,product_id,sku_code,spec_label,sale_price,list_price,status)
+        SELECT #{v.id},p.id,CONCAT('draft-',#{v.id}),#{v.spec},#{v.saleCents},#{v.listCents},0
+        FROM product p WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.status=0 AND p.is_deleted=0
+    </insert>
+    <update id="updateVariant">
+        UPDATE product_sku s JOIN product p ON p.id=s.product_id
+        SET s.spec_label=#{v.spec},s.sale_price=#{v.saleCents},s.list_price=#{v.listCents},s.version=s.version+1
+        WHERE s.id=#{v.id} AND p.id=#{product} AND p.shop_id=#{shop} AND s.is_deleted=0 AND p.is_deleted=0
+    </update>
+    <select id="minimumPrice" resultType="long">
+        SELECT MIN(s.sale_price) <include refid="scopedVariants"/> AND s.status=#{enabled}
+    </select>
+    <update id="updateProduct">
+        UPDATE product SET category_id=#{fields.category},brand_id=#{fields.brand,jdbcType=BIGINT},name=#{fields.name},
+            summary=#{fields.summary},display_price=#{price},version=version+1
+        WHERE id=#{product} AND shop_id=#{shop} AND version=#{version} AND is_deleted=0
+    </update>
+    <insert id="record">
+        INSERT INTO catalog_edit (product_id,product_version,shop_id,actor_id,metadata_changed,variants_changed,old_price,new_price)
+        VALUES (#{product},#{audit.version},#{shop},#{audit.actor},#{audit.metadataChanged},#{audit.variantsChanged},#{audit.oldPrice},#{audit.newPrice})
+    </insert>
+</mapper>

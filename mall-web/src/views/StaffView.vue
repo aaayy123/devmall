@@ -20,6 +20,7 @@ import { useDemoCommerce } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
+import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 const props=defineProps<{mode:'operator'|'support'}>()
 const router=useRouter()
 const commerce=useDemoCommerce()
@@ -52,6 +53,7 @@ const catalogLoading=ref(false)
 const fetchingDraft=ref(false)
 const draftOpen=ref(false)
 const inventoryProduct=ref<Product|null>(null)
+const editingProduct=ref<Product|null>(null)
 const publishKeys=ref<Record<string,string>>({})
 const draftError=ref('')
 const draftNotice=ref('')
@@ -102,6 +104,11 @@ async function act(work:()=>Promise<unknown>){
 }
 function shopStatus(row:Product){
   void act(async()=>{await http.patch('/operations/products/'+row.id+'/visibility',{visible:row.status!==1});await refresh()})
+}
+function productSaved(name:string){
+  editingProduct.value=null
+  draftNotice.value=`「${name}」已保存。`
+  void refresh()
 }
 function publishDraft(row:Product){
   void act(async()=>{
@@ -205,15 +212,18 @@ function exit(){
       <p v-else-if="loadedProducts&&!products.length&&!error">没有符合条件的商品。</p>
       <article v-for="p in products" :key="p.id" class="commerce-panel staff-row">
         <span>{{ p.name }} · {{ priceLabel(p.priceCents/100) }}</span>
-        <div v-if="p.status===0" class="staff-draft-actions">
-          <el-tag type="info">草稿 · 未上架</el-tag>
-          <el-button size="small" @click="inventoryProduct=p">设置初始库存</el-button>
-          <el-popconfirm title="确认公开商品并允许顾客下单？" :width="240" confirm-button-text="确认发布"
-            cancel-button-text="取消" @confirm="publishDraft(p)">
-            <template #reference><el-button type="primary" size="small" :disabled="busy">发布商品</el-button></template>
-          </el-popconfirm>
+        <div class="staff-draft-actions">
+          <el-button size="small" :disabled="busy" @click="editingProduct=p">编辑商品</el-button>
+          <template v-if="p.status===0">
+            <el-tag type="info">草稿 · 未上架</el-tag>
+            <el-button size="small" @click="inventoryProduct=p">设置初始库存</el-button>
+            <el-popconfirm title="确认公开商品并允许顾客下单？" :width="240" confirm-button-text="确认发布"
+              cancel-button-text="取消" @confirm="publishDraft(p)">
+              <template #reference><el-button type="primary" size="small" :disabled="busy">发布商品</el-button></template>
+            </el-popconfirm>
+          </template>
+          <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
         </div>
-        <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
       </article>
       <div v-if="loadedProducts&&productTotal" class="staff-catalog-pager" aria-label="运营商品分页">
         <span>共 {{ productTotal }} 条商品</span>
@@ -245,6 +255,8 @@ function exit(){
         </template>
       </el-dialog>
       <DraftInventoryDialog v-if="inventoryProduct" :product="inventoryProduct" @close="inventoryProduct=null" />
+      <CatalogEditDialog v-if="editingProduct" :key="editingProduct.id" :product-id="editingProduct.id"
+        @close="editingProduct=null" @saved="productSaved" />
     </div>
     <div v-if="tab==='orders'" class="commerce-stack">
       <OrderPager :scope="mode" />

@@ -44,6 +44,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 首次发布商品 | POST /operations/products/{id}/publish | 运营或超管，自营店所有有效草稿规格均已初始化且可售余额大于零。检查库存后，商品库事务复核规格清单、启用规格、上架商品并写只追加流水。重放首次回执不会把已下架商品重新上架。 |
 | 运营商品列表（旧客户端） | GET /operations/products?status= | 仅自营店，可按草稿(0)、已上架(1)、已下架(2)筛选；仍返回最多 100 条的数组。 |
 | 运营商品分页 | GET /operations/products/page?status=&keyword=&page=&size= | 运营/超管；按自营店、状态及名称筛选，返回 `list,total,page,size`。默认 24、最多 50；深分页限制在偏移 5000 内，越界有效页会回到最后一页。分页查询和合计使用一个只读快照。 |
+| 运营商品编辑 | GET/PUT /operations/products/{id}/editor | 运营和超管可编辑名称、简介、分类、品牌及规格价格。草稿可修改规格名称和添加规格，合计最多 30 个。新增规格保存后，逐个设置初始库存才能发布。读取用 `afterSku` 加载后续规格，保存提交读取到的商品版本。旧版本返回 409，成功变更写入审计流水。 |
 | 购物车 | GET /cart、POST/PUT/DELETE /cart/items/{sku} | user_id+sku_id，限制每 SKU 1–99 |
 | 订单 | GET/POST /orders、GET /orders/{id}、POST /orders/{id}/{pay,cancel,receive} | 定位表和桶内均按当前 user_id；收件地址归属；服务器按 SKU 重算 |
 | 商家商品和订单 | GET /merchant/{products,orders}、PATCH /merchant/products/{id}/visibility、POST /merchant/orders/{id}/ship | 请求角色 + 方法权限；数据库验证店铺 owner；跨店 ID 不返回结果 |
