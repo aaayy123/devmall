@@ -22,6 +22,7 @@ import OrderPager from '@/components/storefront/OrderPager.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import StockRestockDialog from '@/components/storefront/StockRestockDialog.vue'
+import OrderShipmentDialog from '@/components/storefront/OrderShipmentDialog.vue'
 const props=defineProps<{mode:'operator'|'support'}>()
 const router=useRouter()
 const commerce=useDemoCommerce()
@@ -56,6 +57,7 @@ const draftOpen=ref(false)
 const inventoryProduct=ref<Product|null>(null)
 const editingProduct=ref<Product|null>(null)
 const restockingProduct=ref<Product|null>(null)
+const shipmentOrder=ref<{ id:string; mode:'ship'|'view' }>()
 const publishKeys=ref<Record<string,string>>({})
 const draftError=ref('')
 const draftNotice=ref('')
@@ -168,8 +170,9 @@ async function saveProductDraft(){
     draftError.value=errorText(e)+(draftAttempt.value?' 重试会使用原请求，不会重复创建。':'')
   }finally{fetchingDraft.value=false}
 }
-function ship(id:string){
-  void act(async()=>{await http.post('/operations/orders/'+id+'/ship');await refresh()})
+function shipmentSaved(){
+  shipmentOrder.value=undefined
+  void refresh()
 }
 function reply(){
   const row=thread.value, text=draft.value.trim()
@@ -269,8 +272,11 @@ function exit(){
       <OrderPager :scope="mode" />
       <article v-for="order in current" :key="order.id" class="commerce-panel staff-row">
         <span>订单 {{ order.id }} · {{ order.statusLabel }} · {{ priceLabel(order.total) }}</span>
-        <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="ship(order.id)">确认发货</button>
+        <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'ship'}">录入物流并发货</button>
+        <button v-else-if="isOps&&[30,50].includes(order.status)" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'view'}">查看物流</button>
       </article>
+      <OrderShipmentDialog v-if="shipmentOrder" :key="shipmentOrder.id" :order-id="shipmentOrder.id" :mode="shipmentOrder.mode"
+        @close="shipmentOrder=undefined" @saved="shipmentSaved" />
       <OrderPager :scope="mode" placement="more" />
     </div>
     <div v-if="tab==='chat'" class="commerce-panel staff-chat">

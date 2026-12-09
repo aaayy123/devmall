@@ -19,7 +19,8 @@ DevMall 是自营商城，前端为 Vue 3，后端为 Spring Boot 3，使用 MyS
 | [README.md](README.md) | 项目、分支和网站入口 |
 | [work-items.md](work-items.md) | 可直接派发的任务、优先级和验收条件 |
 | [acceptance.md](acceptance.md) | 四个角色的验收路径和交付证据 |
+| [review.md](review.md) | 本轮代码审查、真库验证和交付范围 |
 
 ## 当前代码状态
 
-交接分支包含自营商品草稿、商品编辑、草稿多规格、逐规格初始库存、发布、分页、在售补货和沙箱订单主流程。接手人先按角色验收主流程，再从派工单领取后续功能。 [现有业务范围](../self-operated.md) · [派工单](work-items.md)
+交接分支包含自营商品草稿、商品编辑、草稿多规格、逐规格初始库存、发布、分页、在售补货、发货运单和沙箱订单主流程。接手人先按角色验收主流程，再从派工单领取后续功能。 [现有业务范围](../self-operated.md) · [派工单](work-items.md)

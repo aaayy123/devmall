@@ -13,6 +13,7 @@ public interface OrderReadMapper {
     record Line(String orderId, String productId, String skuId, String name, String spec, long priceCents, int quantity) {}
     record ReservationLine(long sku, int quantity) {}
     record StatusEvent(int status, Timestamp time) {}
+    record ShipmentRow(String carrier, String trackingNumber, Timestamp shippedAt) {}
     record ShopCount(String shop, long count) {}
 
     boolean belongsTo(@Param("order") long order, @Param("user") long user);
@@ -24,6 +25,8 @@ public interface OrderReadMapper {
     List<ReservationLine> stockLines(@Param("order") long order, @Param("shard") int shard, @Param("user") long user);
     Optional<AddressSnapshot> addressSnapshot(@Param("order") long order, @Param("shard") int shard, @Param("user") long user);
     List<StatusEvent> timeline(@Param("order") long order, @Param("shard") int shard, @Param("user") long user);
+    Optional<ShipmentRow> shipmentForOwner(@Param("order") long order, @Param("user") long user);
+    Optional<ShipmentRow> shipmentForShop(@Param("order") long order, @Param("shop") long shop);
     List<Long> locate(@Param("query") Query query);
     List<Header> pageHeaders(@Param("shard") int shard, @Param("authorizedIds") List<Long> authorizedIds);
     List<Line> pageLines(@Param("shard") int shard, @Param("authorizedIds") List<Long> authorizedIds);

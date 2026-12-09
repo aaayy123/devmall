@@ -7,6 +7,8 @@ import dev.devmall.runtime.service.OrderService;
 import dev.devmall.runtime.service.RateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import dev.devmall.runtime.dto.OrderSubmission;
 import java.util.*;
 import org.springframework.http.*;
@@ -101,8 +103,19 @@ public class OrderController {
         @RequestParam(defaultValue="50") int limit,@RequestParam(required=false) Integer status){
         return response(orders.page("staff",0,cursor(before),limit,status));
     }
+    public record ShipmentRequest(@NotBlank @Size(max=64) String carrier,
+        @NotBlank @Size(max=80) String trackingNumber) {}
+
     @PostMapping("/operations/orders/{id}/ship") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
-    public OrderService.View operateShip(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){
-        return orders.operateShip(Ids.user(jwt),Ids.read(id));
+    public OrderService.View operateShip(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,
+            @Valid @RequestBody(required=false) ShipmentRequest shipment) {
+        long actor = Ids.user(jwt), order = Ids.read(id);
+        if (shipment == null) return orders.operateShip(actor, order);
+        return orders.operateShip(actor, order, new OrderService.Shipping(shipment.carrier(), shipment.trackingNumber()));
+    }
+
+    @GetMapping("/operations/orders/{id}/shipment") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
+    public ResponseEntity<OrderService.Shipment> operationsShipment(@PathVariable String id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.operationsShipment(Ids.read(id)));
     }
 }

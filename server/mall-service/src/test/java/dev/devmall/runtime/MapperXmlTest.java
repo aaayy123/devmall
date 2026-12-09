@@ -65,6 +65,7 @@ class MapperXmlTest {
         for(var statement:List.of("headerForOwner","detailLines","addressSnapshot","timeline")) {
             bindsOwner(OrderReadMapper.class,statement,Map.of("shard",1,"order",9L,"user",2L),"user","order");
         }
+        bindsOwner(OrderReadMapper.class,"shipmentForOwner",Map.of("order",9L,"user",2L),"user","order");
         bindsOwner(MessageMapper.class,"read",Map.of("user",2L,"id",10L),"user","id");
     }
 
@@ -127,6 +128,13 @@ class MapperXmlTest {
         assertTrue(update.contains("capacity_qty=capacity_qty+?"));
         assertTrue(update.contains("available_qty=available_qty+?"));
         assertFalse(update.contains("reserved_qty") || update.contains("sold_qty"));
+    }
+
+    @Test void shipmentChecksShopScopeBeforeLockingOnlyTheOrderRow() {
+        var args = Map.of("shard", 1, "order", 9L, "shop", 7L);
+        assertTrue(normalized(sql(OrderReadMapper.class, "shipmentForShop", args)).contains("order_id=? AND shop_id=?"));
+        assertEquals("SELECT user_id,status FROM order_01 WHERE id=? AND shop_id=? FOR UPDATE",
+            normalized(sql(OrderWriteMapper.class, "lockForShipping", args)));
     }
 
     @Test void operationsPageAndCountApplySameScopedAndBoundSearch(){

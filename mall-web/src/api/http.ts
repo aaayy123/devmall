@@ -134,6 +134,7 @@ const messages: Record<string, string> = {
   ORDER_NOT_PAYABLE: '订单已过期或不在待支付状态。',
   ORDER_NOT_CANCELLABLE: '订单当前不能取消。',
   ORDER_STATE_CHANGED: '订单状态已变化，请刷新重试。',
+  SHIPMENT_CONFLICT: '订单已有发货记录，请刷新后查看物流信息。',
   SINGLE_SHOP_REQUIRED: '请按店铺分别下单。',
   QUANTITY_LIMIT: '该商品最多可加入 99 件。',
   ADDRESS_LIMIT: '最多可保存 30 个地址。',

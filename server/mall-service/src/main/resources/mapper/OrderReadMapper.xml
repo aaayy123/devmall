@@ -52,6 +52,13 @@
             <arg column="total" javaType="_long"/>
         </constructor>
     </resultMap>
+    <resultMap id="Shipment" type="dev.devmall.runtime.mapper.OrderReadMapper$ShipmentRow">
+        <constructor>
+            <arg column="carrier" javaType="string"/>
+            <arg column="tracking_number" javaType="string"/>
+            <arg column="shipped_at" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
 
     <select id="belongsTo" resultType="_boolean">
         SELECT EXISTS(SELECT 1 FROM order_locator WHERE order_id=#{order} AND user_id=#{user})
@@ -101,6 +108,14 @@
     <select id="timeline" resultMap="StatusEvent">
         SELECT status,create_time FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.eventTable"/>
         WHERE order_id=#{order} AND user_id=#{user} ORDER BY create_time,id LIMIT 30
+    </select>
+
+    <select id="shipmentForOwner" resultMap="Shipment">
+        SELECT carrier,tracking_number,shipped_at FROM order_shipment WHERE order_id=#{order} AND user_id=#{user}
+    </select>
+
+    <select id="shipmentForShop" resultMap="Shipment">
+        SELECT carrier,tracking_number,shipped_at FROM order_shipment WHERE order_id=#{order} AND shop_id=#{shop}
     </select>
 
     <select id="locate" resultType="long">
