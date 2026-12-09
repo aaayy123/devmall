@@ -118,6 +118,18 @@
         UPDATE order_locator SET status=#{to} WHERE order_id=#{order} AND user_id=#{user} AND status=#{from}
     </update>
 
+    <resultMap id="ShippingOrder" type="dev.devmall.runtime.mapper.OrderWriteMapper$ShippingOrder">
+        <constructor><arg column="user_id" javaType="_long"/><arg column="status" javaType="_int"/></constructor>
+    </resultMap>
+    <select id="lockForShipping" resultMap="ShippingOrder">
+        SELECT user_id,status FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/>
+        WHERE id=#{order} AND shop_id=#{shop} FOR UPDATE
+    </select>
+    <insert id="insertShipment">
+        INSERT INTO order_shipment (order_id,user_id,shop_id,actor_id,carrier,tracking_number)
+        VALUES (#{shipment.order},#{shipment.user},#{shipment.shop},#{shipment.actor},#{shipment.carrier},#{shipment.trackingNumber})
+    </insert>
+
     <insert id="insertEvent">
         INSERT INTO <include refid="dev.devmall.runtime.mapper.OrderShardTables.eventTable"/>
         (id,order_id,user_id,event_key,actor_user_id,from_status,status,reason_code)

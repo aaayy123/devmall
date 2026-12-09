@@ -11,6 +11,8 @@ import org.apache.ibatis.annotations.Mapper;
 public interface OrderWriteMapper {
     record Existing(long id, byte[] body) {}
     record Flow(long id, long user, int phase, Timestamp due, boolean expired) {}
+    record ShippingOrder(long user, int status) {}
+    record Shipment(long order, long user, long shop, long actor, String carrier, String trackingNumber) {}
 
     Timestamp newDeadline();
     Optional<Existing> findSubmission(@Param("user") long user, @Param("key") byte[] key);
@@ -34,6 +36,8 @@ public interface OrderWriteMapper {
     int claim(@Param("flow") Flow flow);
     int updateStatus(@Param("order") long order, @Param("shard") int shard, @Param("user") long user, @Param("from") int from, @Param("to") int to);
     int updateLocator(@Param("order") long order, @Param("user") long user, @Param("from") int from, @Param("to") int to);
+    Optional<ShippingOrder> lockForShipping(@Param("order") long order, @Param("shard") int shard, @Param("shop") long shop);
+    int insertShipment(@Param("shipment") Shipment shipment);
     void insertEvent(@Param("id") long id, @Param("order") long order, @Param("shard") int shard, @Param("user") long user, @Param("from") Integer from, @Param("to") int to, @Param("reason") String reason, @Param("actor") long actor, @Param("eventKey") String eventKey);
     record Draft(long order, long user, long shop, long total, Timestamp due) {}
     record Item(long id, long product, long sku, String name, String spec, String image, long price, int quantity, long total) {}

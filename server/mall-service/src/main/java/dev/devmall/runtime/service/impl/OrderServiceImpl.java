@@ -14,6 +14,7 @@ import dev.devmall.runtime.mapper.OrderWriteMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.security.MessageDigest;
+import java.text.Normalizer;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -236,8 +237,9 @@ public class OrderServiceImpl implements OrderService {
     public OrderHistory history(long user,long order) {
         owned(user,order);
         var snapshot=orderReadMapper.addressSnapshot(order,shard(order),user).map(row->addresses.maskSnapshot(user,row)).orElse(null);
+        var shipment=orderReadMapper.shipmentForOwner(order,user).map(OrderServiceImpl::shipmentView).orElse(null);
         var steps=orderReadMapper.timeline(order,shard(order),user).stream().map(row->new Step(row.status(),row.time().getTime())).toList();
-        return new OrderHistory(snapshot,steps);
+        return new OrderHistory(snapshot,steps,shipment);
     }
 
     private View detail(long order,OrderReadMapper.Header header) {
@@ -290,6 +292,54 @@ public class OrderServiceImpl implements OrderService {
     public View ship(long merchant,long order){return shipIn(merchant,order,catalog.shops(merchant));}
     @Override
     public View operateShip(long actor,long order){return shipIn(actor,order,List.of(policy.requiredShop()));}
+
+    @Override
+    public View operateShip(long actor, long order, Shipping shipping) {
+        var normalized = normalizeShipping(shipping);
+        long shop = policy.requiredShop();
+        orderTransactions.execute(status -> {
+            var current = orderWriteMapper.lockForShipping(order, shard(order), shop).orElseThrow(Fault::missing);
+            var prior = orderReadMapper.shipmentForShop(order, shop);
+            if (prior.isPresent()) {
+                var stored = prior.get();
+                if (!stored.carrier().equals(normalized.carrier()) || !stored.trackingNumber().equals(normalized.trackingNumber())) {
+                    throw Fault.conflict("SHIPMENT_CONFLICT");
+                }
+                return null;
+            }
+            if (current.status() == 30 || current.status() == 50) throw Fault.conflict("SHIPMENT_CONFLICT");
+            if (current.status() != 20) throw Fault.conflict("ORDER_STATE_CHANGED");
+            state(order, current.user(), 20, 30, actor);
+            var snapshot = new OrderWriteMapper.Shipment(order, current.user(), shop, actor, normalized.carrier(), normalized.trackingNumber());
+            if (orderWriteMapper.insertShipment(snapshot) != 1) throw Fault.unavailable();
+            return null;
+        });
+        return detail(order,orderReadMapper.headerForShop(order,shard(order),shop).orElseThrow(Fault::missing));
+    }
+
+    @Override
+    public Shipment operationsShipment(long order) {
+        long shop = policy.requiredShop();
+        return orderReadMapper.shipmentForShop(order, shop).map(OrderServiceImpl::shipmentView).orElseThrow(Fault::missing);
+    }
+
+    private static Shipment shipmentView(OrderReadMapper.ShipmentRow row) {
+        return new Shipment(row.carrier(), row.trackingNumber(), row.shippedAt().getTime());
+    }
+
+    private static Shipping normalizeShipping(Shipping shipping) {
+        if (shipping.carrier() == null || shipping.trackingNumber() == null
+                || shipping.carrier().codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE)) {
+            throw Fault.bad("INVALID_INPUT");
+        }
+        String carrier = Normalizer.normalize(shipping.carrier(), Normalizer.Form.NFC).strip();
+        String tracking = shipping.trackingNumber().strip();
+        if (carrier.length() > 64 || carrier.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c)
+                || Character.getType(c) == Character.FORMAT) || !tracking.matches("[a-zA-Z0-9][a-zA-Z0-9-]{0,79}")) {
+            throw Fault.bad("INVALID_INPUT");
+        }
+        return new Shipping(carrier, tracking);
+    }
 
     private View shipIn(long actor,long order,List<Long> shops) {
         long shop=orderReadMapper.locateShop(order,shops).orElseThrow(Fault::missing);

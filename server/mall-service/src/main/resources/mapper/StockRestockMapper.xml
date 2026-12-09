@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.StockRestockMapper">
+    <resultMap id="Balance" type="dev.devmall.runtime.mapper.StockRestockMapper$Balance">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="capacity_qty" javaType="_long"/>
+            <arg column="available_qty" javaType="_long"/>
+            <arg column="reserved_qty" javaType="_long"/>
+            <arg column="sold_qty" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Recorded" type="dev.devmall.runtime.mapper.StockRestockMapper$Recorded">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="quantity" javaType="_long"/>
+            <arg column="reason" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <select id="balances" resultMap="Balance">
+        SELECT sku_id,capacity_qty,available_qty,reserved_qty,sold_qty FROM stock
+        <choose>
+            <when test="skus != null and !skus.isEmpty()">
+                WHERE sku_id IN <foreach collection="skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>WHERE 1=0</otherwise>
+        </choose>
+    </select>
+    <select id="lockCapacity" resultType="long">
+        SELECT capacity_qty FROM stock WHERE sku_id=#{sku} FOR UPDATE
+    </select>
+    <sql id="entries">SELECT id,product_id,sku_id,actor_id,quantity,reason,create_time FROM stock_restock</sql>
+    <select id="find" resultMap="Recorded">
+        <include refid="entries"/> WHERE shop_id=#{shop} AND actor_id=#{actor} AND request_key=#{key}
+    </select>
+    <select id="history" resultMap="Recorded">
+        <include refid="entries"/> WHERE shop_id=#{shop} AND product_id=#{product} AND sku_id=#{sku}
+        <if test="before != null">AND id&lt;#{before}</if>
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <insert id="record">
+        INSERT INTO stock_restock (id,shop_id,product_id,sku_id,actor_id,request_key,nonce_hash,quantity,reason)
+        VALUES (#{c.id},#{c.shop},#{c.product},#{c.sku},#{c.actor},#{c.requestKey},#{c.nonceHash},#{c.quantity},#{c.reason})
+    </insert>
+    <update id="addToStock">
+        UPDATE stock SET capacity_qty=capacity_qty+#{quantity},available_qty=available_qty+#{quantity},version=version+1
+        WHERE sku_id=#{sku} AND capacity_qty&lt;=#{capacityLimit}-#{quantity}
+    </update>
+</mapper>

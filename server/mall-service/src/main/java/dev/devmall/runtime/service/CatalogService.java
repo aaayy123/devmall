@@ -15,6 +15,7 @@ public interface CatalogService {
     record ProductPage(List<Product> items,String nextCursor) {}
     record AdminShop(String id,String name,String ownerId,int status,long productCount) {}
     record Managed(String id,String name,String category,String shopId,long priceCents,int status) {}
+    record OperationsPage(List<Managed> list,long total,int page,int size) {}
 
     Store store(String raw);
     List<Product> variants(long product);
@@ -28,6 +29,7 @@ public interface CatalogService {
     void visibility(long owner,long product,boolean live);
     List<String> hot();
     List<Managed> operated(Integer status);
+    OperationsPage operationsPage(Integer status,String keyword,int page,int size);
     void operateVisibility(long product,boolean live);
     List<Flash> flashes();
 }

@@ -10,7 +10,9 @@ public interface OrderService {
     record Request(long sku,int quantity) {}
     record Key(byte[] id,byte[] nonce,byte[] body) {}
     record Step(int status,long time) {}
-    record OrderHistory(AddressService.View address,List<Step> timeline) {}
+    record Shipping(String carrier,String trackingNumber) {}
+    record Shipment(String carrier,String trackingNumber,long shippedAt) {}
+    record OrderHistory(AddressService.View address,List<Step> timeline,Shipment shipment) {}
     record Page(List<View> items,String nextCursor) {}
 
     View submit(long user,long address,List<Request> requested,Map<Long,Long> cartVersions,Key key);
@@ -24,5 +26,7 @@ public interface OrderService {
     Map<String,Long> countsByShop(List<String> shops);
     View ship(long merchant,long order);
     View operateShip(long actor,long order);
+    View operateShip(long actor,long order,Shipping shipping);
+    Shipment operationsShipment(long order);
     View receive(long user,long order);
 }

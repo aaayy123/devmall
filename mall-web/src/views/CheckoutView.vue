@@ -38,7 +38,8 @@ const creatingAddress=ref(false)
 const addressDraft=reactive({recipient:'',phone:'',address:''})
 const submitting=ref(false)
 const loading=ref(false)
-const history=ref<{address:Address|null; timeline:{status:number;time:number}[]}>()
+const history=ref<{address:Address|null; timeline:{status:number;time:number}[];
+  shipment?:{carrier:string; trackingNumber:string; shippedAt:number}|null}>()
 watch(orderId, async (id)=>{
   if(!id)return
   loading.value=true
@@ -109,6 +110,11 @@ async function simulateFailure(){
           <h2>收货地址快照</h2>
           <p v-if="history.address">{{ history.address.recipient }} · {{ history.address.phone }} · {{ history.address.address }}</p>
           <p v-else>没有可展示的地址快照。</p>
+          <template v-if="history.shipment">
+            <h2>物流信息</h2>
+            <p>{{ history.shipment.carrier }} · 运单号 {{ history.shipment.trackingNumber }}</p>
+            <p>发货时间 {{ dayjs(history.shipment.shippedAt).format('YYYY-MM-DD HH:mm') }}</p>
+          </template>
           <h2>状态时间线</h2>
           <ol><li v-for="step in history.timeline" :key="step.status+':'+step.time">{{ orderLabel(step.status,1) }} · {{ dayjs(step.time).format('YYYY-MM-DD HH:mm:ss') }}</li></ol>
         </section>

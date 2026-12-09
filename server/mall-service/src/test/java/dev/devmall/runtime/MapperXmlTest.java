@@ -19,8 +19,9 @@ class MapperXmlTest {
     private static final Path ROOT=Path.of("src/main/resources/mapper");
     private static final MybatisConfiguration CONFIG=new MybatisConfiguration();
     private static final List<Class<?>> MAPPERS=List.of(AccountMapper.class,AddressMapper.class,CartMapper.class,
-        CartCleanupMapper.class,CatalogDraftMapper.class,CatalogPublicationMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
-        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class);
+        CartCleanupMapper.class,CatalogDraftMapper.class,CatalogEditMapper.class,CatalogPublicationMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
+        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class,
+        StockRestockCatalogMapper.class,StockRestockMapper.class);
 
     @BeforeAll static void loadMappers() throws Exception {
         load("OrderShardTables.xml");
@@ -64,6 +65,7 @@ class MapperXmlTest {
         for(var statement:List.of("headerForOwner","detailLines","addressSnapshot","timeline")) {
             bindsOwner(OrderReadMapper.class,statement,Map.of("shard",1,"order",9L,"user",2L),"user","order");
         }
+        bindsOwner(OrderReadMapper.class,"shipmentForOwner",Map.of("order",9L,"user",2L),"user","order");
         bindsOwner(MessageMapper.class,"read",Map.of("user",2L,"id",10L),"user","id");
     }
 
@@ -113,6 +115,38 @@ class MapperXmlTest {
             assertTrue(normalized(statement).contains("shop_id=?"));
             assertTrue(statement.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(List.of("shop","product")));
         }
+    }
+
+    @Test void restockScopesPublishedSkuAndOnlyAddsToCapacityAndAvailableBalance() {
+        var scope = Map.of("shop", 11L, "product", 21L, "sku", 31L);
+        var relation = sql(StockRestockCatalogMapper.class, "managesPublishedSku", scope);
+        assertTrue(normalized(relation).contains("p.id=? AND p.shop_id=? AND p.status IN (1,2)"));
+        assertTrue(normalized(relation).contains("s.id=?"));
+        assertTrue(relation.getParameterMappings().stream().map(p -> p.getProperty()).toList().containsAll(scope.keySet()));
+        var update = normalized(sql(StockRestockMapper.class, "addToStock",
+            Map.of("sku", 31L, "quantity", 5L, "capacityLimit", 9_000_000_000_000_000L)));
+        assertTrue(update.contains("capacity_qty=capacity_qty+?"));
+        assertTrue(update.contains("available_qty=available_qty+?"));
+        assertFalse(update.contains("reserved_qty") || update.contains("sold_qty"));
+    }
+
+    @Test void shipmentChecksShopScopeBeforeLockingOnlyTheOrderRow() {
+        var args = Map.of("shard", 1, "order", 9L, "shop", 7L);
+        assertTrue(normalized(sql(OrderReadMapper.class, "shipmentForShop", args)).contains("order_id=? AND shop_id=?"));
+        assertEquals("SELECT user_id,status FROM order_01 WHERE id=? AND shop_id=? FOR UPDATE",
+            normalized(sql(OrderWriteMapper.class, "lockForShipping", args)));
+    }
+
+    @Test void operationsPageAndCountApplySameScopedAndBoundSearch(){
+        String keyword="O'Reilly tea 🍵";
+        var args=Map.of("q",new ProductMapper.OperationsPageQuery(10,2,keyword),"size",24,"offset",24L);
+        for(var id:List.of("operationsCount","operationsPage")){
+            var query=sql(ProductMapper.class,id,args);
+            assertTrue(normalized(query).contains("shop_id=? AND is_deleted=0 AND status=? AND LOCATE(?,name)>0"));
+            assertFalse(normalized(query).contains(keyword));
+            assertTrue(query.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(List.of("q.shop","q.status","q.keyword")));
+        }
+        assertTrue(normalized(sql(ProductMapper.class,"operationsPage",args)).contains("id DESC LIMIT ? OFFSET ?"));
     }
 
     private static void bindsOwner(Class<?> type,String method,Map<String,?> args,String owner,String id){

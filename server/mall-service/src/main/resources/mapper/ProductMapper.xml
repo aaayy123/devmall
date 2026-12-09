@@ -170,11 +170,27 @@
         WHERE p.id=#{product} AND h.owner_user_id=#{owner} AND h.status=1 AND p.is_deleted=0 AND h.is_deleted=0 AND p.status IN (1,2)
     </update>
 
+    <sql id="operationsSort">
+        ORDER BY (status=0) DESC,CASE WHEN status=0 THEN create_time ELSE published_at END DESC,id DESC
+    </sql>
     <select id="operated" resultMap="Managed">
         SELECT id,name,category_id,shop_id,display_price,status FROM product
         WHERE shop_id=#{shop} AND is_deleted=0
         <if test="status != null">AND status=#{status}</if>
-        ORDER BY (status=0) DESC,CASE WHEN status=0 THEN create_time ELSE published_at END DESC,id DESC LIMIT 100
+        <include refid="operationsSort"/> LIMIT 100
+    </select>
+
+    <sql id="operationsScope">
+        FROM product WHERE shop_id=#{q.shop} AND is_deleted=0
+        <if test="q.status != null">AND status=#{q.status}</if>
+        <if test="q.keyword != ''">AND LOCATE(#{q.keyword},name)&gt;0</if>
+    </sql>
+    <select id="operationsCount" resultType="_long">
+        SELECT COUNT(*) <include refid="operationsScope"/>
+    </select>
+    <select id="operationsPage" resultMap="Managed">
+        SELECT id,name,category_id,shop_id,display_price,status <include refid="operationsScope"/>
+        <include refid="operationsSort"/> LIMIT #{size} OFFSET #{offset}
     </select>
 
     <sql id="draftSkuScope">

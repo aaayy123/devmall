@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.StockRestockCatalogMapper">
+    <resultMap id="Variant" type="dev.devmall.runtime.mapper.StockRestockCatalogMapper$Variant">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="spec_label" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <sql id="publishedProduct">
+        FROM product p JOIN storefront_config c ON c.slot=1 AND c.shop_id=p.shop_id
+        JOIN shop h ON h.id=p.shop_id
+    </sql>
+    <sql id="productScope">
+        WHERE p.id=#{product} AND p.shop_id=#{shop} AND p.status IN (1,2) AND p.is_deleted=0
+        AND h.status=1 AND h.is_deleted=0
+    </sql>
+    <sql id="publishedVariants">
+        <include refid="publishedProduct"/>
+        JOIN product_sku s ON s.product_id=p.id
+        <include refid="productScope"/> AND s.status=1 AND s.is_deleted=0
+    </sql>
+    <select id="managesPublishedProduct" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 <include refid="publishedProduct"/> <include refid="productScope"/>)
+    </select>
+    <select id="managesPublishedSku" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 <include refid="publishedVariants"/> AND s.id=#{sku})
+    </select>
+    <select id="inventoryPage" resultMap="Variant">
+        SELECT s.id,s.spec_label <include refid="publishedVariants"/>
+        AND s.id&gt;#{afterSku} ORDER BY s.id LIMIT #{limit}
+    </select>
+</mapper>

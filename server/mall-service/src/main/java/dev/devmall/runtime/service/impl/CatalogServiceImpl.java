@@ -10,18 +10,24 @@ import dev.devmall.runtime.mapper.StockMapper;
 import dev.devmall.runtime.mapper.SearchMapper;
 import dev.devmall.runtime.mapper.PromotionMapper;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class CatalogServiceImpl implements CatalogService {
+    private static final int DEFAULT_OPERATIONS_PAGE_SIZE=24, MAX_OPERATIONS_PAGE_SIZE=50, MAX_OPERATIONS_OFFSET=5_000;
     private final StockMapper stockMapper;
     private final SearchMapper searchMapper;
     private final PromotionMapper promotionMapper;
     private final SandboxPaymentService payments;
     private final StorePolicy policy;
     private final ProductMapper productMapper;
-    public CatalogServiceImpl(SandboxPaymentService payments,StorePolicy policy,ProductMapper productMapper, StockMapper stockMapper, SearchMapper searchMapper, PromotionMapper promotionMapper){
+    private final TransactionTemplate productReadTx;
+    public CatalogServiceImpl(SandboxPaymentService payments,StorePolicy policy,ProductMapper productMapper, StockMapper stockMapper,
+                              SearchMapper searchMapper,PromotionMapper promotionMapper,@Qualifier("productReadTx") TransactionTemplate productReadTx){
         this.stockMapper=stockMapper;this.searchMapper=searchMapper;this.promotionMapper=promotionMapper;this.payments=payments;this.policy=policy;this.productMapper=productMapper;
+        this.productReadTx=productReadTx;
     }
 
     private List<Product> available(List<ProductMapper.Row> rows) {
@@ -109,8 +115,27 @@ public class CatalogServiceImpl implements CatalogService {
     public List<String> hot() { return searchMapper.hot(); }
     @Override
     public List<Managed> operated(Integer status){
-        if(status!=null && (status<0 || status>2)) throw Fault.bad("INVALID_PAGE");
+        validateOperationsStatus(status);
         return managedViews(productMapper.operated(policy.requiredShop(),status));
+    }
+    @Override
+    public OperationsPage operationsPage(Integer status,String keyword,int requestedPage,int requestedSize) {
+        validateOperationsStatus(status);
+        String text=keyword==null?"":keyword.strip();
+        int page=Math.max(requestedPage,1);
+        int size=requestedSize<=0?DEFAULT_OPERATIONS_PAGE_SIZE:Math.min(requestedSize,MAX_OPERATIONS_PAGE_SIZE);
+        if(text.length()>80 || ((long)page-1)*size>MAX_OPERATIONS_OFFSET) throw Fault.bad("INVALID_PAGE");
+        return Objects.requireNonNull(productReadTx.execute(tx->{
+            var query=new ProductMapper.OperationsPageQuery(policy.requiredShop(),status,text);
+            long total=productMapper.operationsCount(query);
+            if(total==0) return new OperationsPage(List.of(),0,1,size);
+            int actual=(int)Math.min(page,(total-1)/size+1);
+            var rows=productMapper.operationsPage(query,((long)actual-1)*size,size);
+            return new OperationsPage(managedViews(rows),total,actual,size);
+        }));
+    }
+    private static void validateOperationsStatus(Integer status) {
+        if(status!=null && (status<0 || status>2)) throw Fault.bad("INVALID_PAGE");
     }
     @Override
     public void operateVisibility(long product,boolean live){

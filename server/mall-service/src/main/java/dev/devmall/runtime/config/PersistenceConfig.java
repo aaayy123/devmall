@@ -3,6 +3,7 @@ package dev.devmall.runtime.config;
 import dev.devmall.runtime.mapper.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods=false)
@@ -19,13 +20,23 @@ class PersistenceConfig {
     @Bean CartMapper cartMapper(DomainDatabase db){ return db.mapper("cart",CartMapper.class); }
     @Bean StockMapper stockMapper(DomainDatabase db){ return db.mapper("stock",StockMapper.class); }
     @Bean StockInitializationMapper stockInitializationMapper(DomainDatabase db){ return db.mapper("stock",StockInitializationMapper.class); }
+    @Bean StockRestockMapper stockRestockMapper(DomainDatabase db){ return db.mapper("stock",StockRestockMapper.class); }
+    @Bean StockRestockCatalogMapper stockRestockCatalogMapper(DomainDatabase db){ return db.mapper("product",StockRestockCatalogMapper.class); }
     @Bean TransactionTemplate orderTx(DomainDatabase db){ return db.transactions("order"); }
     @Bean OrderReadMapper orderReadMapper(DomainDatabase db){ return db.mapper("order",OrderReadMapper.class); }
     @Bean OrderWriteMapper orderWriteMapper(DomainDatabase db){ return db.mapper("order",OrderWriteMapper.class); }
     @Bean CartCleanupMapper cartCleanupMapper(DomainDatabase db){ return db.mapper("order",CartCleanupMapper.class); }
     @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
     @Bean TransactionTemplate productTx(DomainDatabase db){ return db.transactions("product"); }
+    @Bean TransactionTemplate productReadTx(DomainDatabase db){
+        var tx=new TransactionTemplate(java.util.Objects.requireNonNull(db.transactions("product").getTransactionManager()));
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setTimeout(3);
+        return tx;
+    }
     @Bean CatalogDraftMapper catalogDraftMapper(DomainDatabase db){ return db.mapper("product",CatalogDraftMapper.class); }
+    @Bean CatalogEditMapper catalogEditMapper(DomainDatabase db){ return db.mapper("product",CatalogEditMapper.class); }
     @Bean CatalogPublicationMapper catalogPublicationMapper(DomainDatabase db){ return db.mapper("product",CatalogPublicationMapper.class); }
     @Bean SearchMapper searchMapper(DomainDatabase db){ return db.mapper("search",SearchMapper.class); }
     @Bean PromotionMapper promotionMapper(DomainDatabase db){ return db.mapper("promotion",PromotionMapper.class); }

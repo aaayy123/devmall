@@ -66,10 +66,20 @@ def test_history_and_accounts():
         assert q(db, "SELECT COUNT(*) FROM catalog_publication") == ((0,),)
         rejects(lambda: q(db, "UPDATE catalog_publication SET sku_count=sku_count WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM catalog_publication WHERE 1=0"), 1142)
+        assert q(db, "SELECT COUNT(*) FROM catalog_edit") == ((0,),)
+        rejects(lambda: q(db, "UPDATE catalog_edit SET metadata_changed=metadata_changed WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM catalog_edit WHERE 1=0"), 1142)
     with connect("stock") as db:
         assert q(db, "SELECT COUNT(*) FROM stock_initialization") == ((0,),)
         rejects(lambda: q(db, "UPDATE stock_initialization SET initial_qty=initial_qty WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM stock_initialization WHERE 1=0"), 1142)
+        assert q(db, "SELECT COUNT(*) FROM stock_restock") == ((0,),)
+        rejects(lambda: q(db, "UPDATE stock_restock SET quantity=quantity WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM stock_restock WHERE 1=0"), 1142)
+    with connect("order") as db:
+        assert q(db, "SELECT COUNT(*) FROM order_shipment") == ((0,),)
+        rejects(lambda: q(db, "UPDATE order_shipment SET carrier=carrier WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM order_shipment WHERE 1=0"), 1142)
     assert re.fullmatch(r"8\.0\..*", str(server_version()))
 
 def server_version():
