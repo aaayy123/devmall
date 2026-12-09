@@ -73,6 +73,9 @@ def test_history_and_accounts():
         assert q(db, "SELECT COUNT(*) FROM stock_initialization") == ((0,),)
         rejects(lambda: q(db, "UPDATE stock_initialization SET initial_qty=initial_qty WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM stock_initialization WHERE 1=0"), 1142)
+        assert q(db, "SELECT COUNT(*) FROM stock_restock") == ((0,),)
+        rejects(lambda: q(db, "UPDATE stock_restock SET quantity=quantity WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM stock_restock WHERE 1=0"), 1142)
     assert re.fullmatch(r"8\.0\..*", str(server_version()))
 
 def server_version():

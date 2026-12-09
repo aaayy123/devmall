@@ -21,6 +21,7 @@ import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
+import StockRestockDialog from '@/components/storefront/StockRestockDialog.vue'
 const props=defineProps<{mode:'operator'|'support'}>()
 const router=useRouter()
 const commerce=useDemoCommerce()
@@ -54,6 +55,7 @@ const fetchingDraft=ref(false)
 const draftOpen=ref(false)
 const inventoryProduct=ref<Product|null>(null)
 const editingProduct=ref<Product|null>(null)
+const restockingProduct=ref<Product|null>(null)
 const publishKeys=ref<Record<string,string>>({})
 const draftError=ref('')
 const draftNotice=ref('')
@@ -222,7 +224,10 @@ function exit(){
               <template #reference><el-button type="primary" size="small" :disabled="busy">发布商品</el-button></template>
             </el-popconfirm>
           </template>
-          <button v-else class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
+          <template v-else>
+            <el-button size="small" :disabled="busy" @click="restockingProduct=p">库存补货</el-button>
+            <button class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
+          </template>
         </div>
       </article>
       <div v-if="loadedProducts&&productTotal" class="staff-catalog-pager" aria-label="运营商品分页">
@@ -257,6 +262,8 @@ function exit(){
       <DraftInventoryDialog v-if="inventoryProduct" :product="inventoryProduct" @close="inventoryProduct=null" />
       <CatalogEditDialog v-if="editingProduct" :key="editingProduct.id" :product-id="editingProduct.id"
         @close="editingProduct=null" @saved="productSaved" />
+      <StockRestockDialog v-if="restockingProduct" :key="restockingProduct.id" :product-id="restockingProduct.id"
+        @close="restockingProduct=null" @replenished="refresh" />
     </div>
     <div v-if="tab==='orders'" class="commerce-stack">
       <OrderPager :scope="mode" />

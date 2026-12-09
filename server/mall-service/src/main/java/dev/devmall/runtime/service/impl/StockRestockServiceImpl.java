@@ -1,0 +1,132 @@
+package dev.devmall.runtime.service.impl;
+
+import dev.devmall.runtime.common.Fault;
+import dev.devmall.runtime.common.Ids;
+import dev.devmall.runtime.common.Secrets;
+import dev.devmall.runtime.mapper.StockRestockCatalogMapper;
+import dev.devmall.runtime.mapper.StockRestockMapper;
+import dev.devmall.runtime.mapper.StockRestockMapper.Balance;
+import dev.devmall.runtime.mapper.StockRestockMapper.Command;
+import dev.devmall.runtime.mapper.StockRestockMapper.Recorded;
+import dev.devmall.runtime.service.StockRestockService;
+import dev.devmall.runtime.service.StorePolicy;
+import java.text.Normalizer;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class StockRestockServiceImpl implements StockRestockService {
+    private static final int INVENTORY_PAGE_SIZE = 30;
+    private static final int HISTORY_PAGE_SIZE = 20;
+    private static final long MAX_CAPACITY = 9_000_000_000_000_000L;
+
+    private final StorePolicy policy;
+    private final StockRestockCatalogMapper catalog;
+    private final StockRestockMapper stock;
+    private final TransactionTemplate transactions;
+    private final Ids ids;
+
+    public StockRestockServiceImpl(StorePolicy policy, StockRestockCatalogMapper catalog, StockRestockMapper stock,
+            @Qualifier("stockTx") TransactionTemplate transactions, Ids ids) {
+        this.policy = policy;
+        this.catalog = catalog;
+        this.stock = stock;
+        this.transactions = transactions;
+        this.ids = ids;
+    }
+
+    @Override
+    public Inventory inventory(long product, long afterSku) {
+        long shop = policy.requiredShop();
+        if (!catalog.managesPublishedProduct(shop, product)) throw Fault.missing();
+        var rows = catalog.inventoryPage(shop, product, afterSku, INVENTORY_PAGE_SIZE + 1);
+        var page = rows.stream().limit(INVENTORY_PAGE_SIZE).toList();
+        if (page.isEmpty()) return new Inventory(List.of(), null);
+        var balances = stock.balances(page.stream().map(StockRestockCatalogMapper.Variant::sku).toList()).stream()
+            .collect(Collectors.toMap(Balance::sku, Function.identity()));
+        var variants = page.stream().map(row -> variant(row, balances.get(row.sku()))).toList();
+        return new Inventory(variants, rows.size() > INVENTORY_PAGE_SIZE ? variants.getLast().id() : null);
+    }
+
+    @Override
+    public History history(long product, long sku, Long before) {
+        long shop = managedShop(product, sku);
+        var rows = stock.history(shop, product, sku, before, HISTORY_PAGE_SIZE + 1);
+        var entries = rows.stream().limit(HISTORY_PAGE_SIZE).map(StockRestockServiceImpl::entry).toList();
+        return new History(entries, rows.size() > HISTORY_PAGE_SIZE ? entries.getLast().id() : null);
+    }
+
+    @Override
+    public Entry restock(long actor, long product, long sku, String key, String nonce, long quantity, String reason) {
+        if (quantity < 1 || quantity > MAX_QUANTITY) throw Fault.bad("INVALID_INPUT");
+        String cleanReason = normalizedReason(reason);
+        long shop = managedShop(product, sku);
+        try {
+            return Objects.requireNonNull(transactions.execute(status -> {
+                var recorded = stock.find(shop, actor, key);
+                if (recorded.isPresent()) return replay(recorded.get(), product, sku, quantity, cleanReason);
+
+                // Claim the request before locking inventory. A replay can return the latest receipt even after stock reaches capacity.
+                var command = new Command(ids.next(), shop, product, sku, actor, key, Secrets.digest(nonce), quantity, cleanReason);
+                try {
+                    if (stock.record(command) != 1) throw Fault.unavailable();
+                } catch (DuplicateKeyException collision) {
+                    throw new DuplicateClaim(collision);
+                }
+                long capacity = stock.lockCapacity(sku).orElseThrow(() -> Fault.conflict("STOCK_NOT_INITIALIZED"));
+                if (capacity > MAX_CAPACITY - quantity) throw Fault.conflict("STOCK_CAPACITY_LIMIT");
+                if (stock.addToStock(sku, quantity, MAX_CAPACITY) != 1) throw Fault.unavailable();
+                return stock.find(shop, actor, key).map(StockRestockServiceImpl::entry).orElseThrow(Fault::unavailable);
+            }));
+        } catch (DuplicateClaim collision) {
+            // Read after rolling back the concurrent transaction's stale snapshot.
+            return stock.find(shop, actor, key).map(row -> replay(row, product, sku, quantity, cleanReason))
+                .orElseThrow(() -> Fault.conflict("STOCK_RESTOCK_CONFLICT"));
+        }
+    }
+
+    private long managedShop(long product, long sku) {
+        long shop = policy.requiredShop();
+        if (!catalog.managesPublishedSku(shop, product, sku)) throw Fault.missing();
+        return shop;
+    }
+
+    private static Variant variant(StockRestockCatalogMapper.Variant row, Balance balance) {
+        String id = Long.toString(row.sku());
+        if (balance == null) return new Variant(id, row.spec(), null, null, null, null);
+        return new Variant(id, row.spec(), balance.capacity(), balance.available(), balance.reserved(), balance.sold());
+    }
+
+    private static Entry entry(Recorded row) {
+        return new Entry(Long.toString(row.id()), row.quantity(), row.reason(), row.created().getTime(), Long.toString(row.actor()));
+    }
+
+    private static Entry replay(Recorded row, long product, long sku, long quantity, String reason) {
+        if (row.product() != product || row.sku() != sku || row.quantity() != quantity || !row.reason().equals(reason)) {
+            throw Fault.conflict("STOCK_RESTOCK_CONFLICT");
+        }
+        return entry(row);
+    }
+
+    private static String normalizedReason(String reason) {
+        if (reason == null || reason.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE)) {
+            throw Fault.bad("INVALID_INPUT");
+        }
+        String clean = Normalizer.normalize(reason, Normalizer.Form.NFC).strip();
+        if (clean.length() < 2 || clean.length() > MAX_REASON_LENGTH || clean.codePoints().allMatch(c -> Character.isSpaceChar(c)
+                || Character.isWhitespace(c) || Character.getType(c) == Character.FORMAT)) {
+            throw Fault.bad("INVALID_INPUT");
+        }
+        return clean;
+    }
+
+    private static final class DuplicateClaim extends RuntimeException {
+        private DuplicateClaim(DuplicateKeyException cause) { super(cause); }
+    }
+}

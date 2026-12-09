@@ -20,7 +20,8 @@ class MapperXmlTest {
     private static final MybatisConfiguration CONFIG=new MybatisConfiguration();
     private static final List<Class<?>> MAPPERS=List.of(AccountMapper.class,AddressMapper.class,CartMapper.class,
         CartCleanupMapper.class,CatalogDraftMapper.class,CatalogEditMapper.class,CatalogPublicationMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
-        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class);
+        PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class,
+        StockRestockCatalogMapper.class,StockRestockMapper.class);
 
     @BeforeAll static void loadMappers() throws Exception {
         load("OrderShardTables.xml");
@@ -113,6 +114,19 @@ class MapperXmlTest {
             assertTrue(normalized(statement).contains("shop_id=?"));
             assertTrue(statement.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(List.of("shop","product")));
         }
+    }
+
+    @Test void restockScopesPublishedSkuAndOnlyAddsToCapacityAndAvailableBalance() {
+        var scope = Map.of("shop", 11L, "product", 21L, "sku", 31L);
+        var relation = sql(StockRestockCatalogMapper.class, "managesPublishedSku", scope);
+        assertTrue(normalized(relation).contains("p.id=? AND p.shop_id=? AND p.status IN (1,2)"));
+        assertTrue(normalized(relation).contains("s.id=?"));
+        assertTrue(relation.getParameterMappings().stream().map(p -> p.getProperty()).toList().containsAll(scope.keySet()));
+        var update = normalized(sql(StockRestockMapper.class, "addToStock",
+            Map.of("sku", 31L, "quantity", 5L, "capacityLimit", 9_000_000_000_000_000L)));
+        assertTrue(update.contains("capacity_qty=capacity_qty+?"));
+        assertTrue(update.contains("available_qty=available_qty+?"));
+        assertFalse(update.contains("reserved_qty") || update.contains("sold_qty"));
     }
 
     @Test void operationsPageAndCountApplySameScopedAndBoundSearch(){
