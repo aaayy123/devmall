@@ -63,6 +63,12 @@ public class StockRestockServiceImpl implements StockRestockService {
     }
 
     @Override
+    public List<Entry> exportHistory(long product, long sku) {
+        long shop = managedShop(product, sku);
+        return stock.history(shop, product, sku, null, EXPORT_LIMIT).stream().map(StockRestockServiceImpl::entry).toList();
+    }
+
+    @Override
     public Entry restock(long actor, long product, long sku, String key, String nonce, long quantity, String reason) {
         if (quantity < 1 || quantity > MAX_QUANTITY) throw Fault.bad("INVALID_INPUT");
         String cleanReason = normalizedReason(reason);

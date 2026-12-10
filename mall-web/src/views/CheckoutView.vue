@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { errorText, http } from '@/api/http'
 import ShopTag from '@/components/storefront/ShopTag.vue'
+import CopyValueButton from '@/components/storefront/CopyValueButton.vue'
 import { findProduct, lookupProduct, priceLabel, type DemoProduct, sandboxPayments, shopName } from '@/data/storefront'
 import { groupByShop, orderLabel, useDemoCommerce, type Address, type ProductLine } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
@@ -103,7 +104,13 @@ async function simulateFailure(){
     <div v-if="detail && order" class="commerce-grid">
       <div class="commerce-stack">
         <section class="commerce-panel order-group">
-          <header><ShopTag :shop-id="order.shopId"/><span>订单号 {{ order.id }}</span></header>
+          <header>
+            <ShopTag :shop-id="order.shopId"/>
+            <span class="copyable-order-number">
+              <span>订单号 {{ order.id }}</span>
+              <CopyValueButton :value="order.id" label="复制订单号" />
+            </span>
+          </header>
           <ul><li v-for="item in order.items" :key="item.skuId"><span>{{ item.name }} · {{ item.spec }} × {{ item.quantity }}</span><strong>{{ priceLabel(item.price * item.quantity) }}</strong></li></ul>
         </section>
         <section v-if="history" class="commerce-panel address-panel">
@@ -112,7 +119,10 @@ async function simulateFailure(){
           <p v-else>没有可展示的地址快照。</p>
           <template v-if="history.shipment">
             <h2>物流信息</h2>
-            <p>{{ history.shipment.carrier }} · 运单号 {{ history.shipment.trackingNumber }}</p>
+            <p class="copyable-order-number">
+              <span>{{ history.shipment.carrier }} · 运单号 {{ history.shipment.trackingNumber }}</span>
+              <CopyValueButton :value="history.shipment.trackingNumber" label="复制运单号" />
+            </p>
             <p>发货时间 {{ dayjs(history.shipment.shippedAt).format('YYYY-MM-DD HH:mm') }}</p>
           </template>
           <h2>状态时间线</h2>
@@ -170,6 +180,7 @@ async function simulateFailure(){
 <style scoped lang="less">
 .order-group header,.order-group li { display:flex; justify-content:space-between; gap:12px; padding:14px 16px; border-bottom:1px solid var(--mall-border-muted); }
 .order-group ul { list-style:none; margin:0; padding:0; }
+.copyable-order-number { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
 .checkout-error { color: var(--mall-danger, #d1242f); padding:10px 0; }
 .address-panel { padding:16px; }
 .address-form { margin-top:12px; display:grid; gap:10px; max-width:420px; }

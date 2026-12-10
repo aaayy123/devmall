@@ -68,6 +68,8 @@ const entries = ref<Restock[]>([])
 const nextHistory = ref<string | null>(null)
 const loadingHistory = ref(false)
 const historyError = ref('')
+const exporting = ref(false)
+const exportError = ref('')
 let historyRequest = 0
 
 const quantity = ref<number>()
@@ -163,12 +165,35 @@ async function loadHistory(append = false) {
   }
 }
 
+async function exportHistory() {
+  const sku = selectedId.value
+  if (!sku || exporting.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const { data } = await http.get<Blob>(restocks(sku) + '/export', { responseType: 'blob', signal: abort.signal })
+    const url = URL.createObjectURL(data)
+    const download = document.createElement('a')
+    download.href = url
+    download.download = `restocks-${sku}.csv`
+    document.body.append(download)
+    download.click()
+    download.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (e: unknown) {
+    if (sku === selectedId.value) exportError.value = errorText(e)
+  } finally {
+    exporting.value = false
+  }
+}
+
 watch(selectedId, sku => {
   historyRequest++
   loadingHistory.value = false
   entries.value = []
   nextHistory.value = null
   historyError.value = ''
+  exportError.value = ''
   submitError.value = ''
   notice.value = ''
   attempt.value = readAttempt(sku)
@@ -277,7 +302,9 @@ onUnmounted(() => abort.abort())
       <div class="restock-history-heading">
         <h3>补货流水</h3>
         <ElButton size="small" :loading="loadingHistory" :disabled="saving" @click="loadHistory()">刷新流水</ElButton>
+        <ElButton size="small" :loading="exporting" :disabled="saving" @click="exportHistory">导出最近 500 条</ElButton>
       </div>
+      <p v-if="exportError" role="alert">{{ exportError }}</p>
       <p v-if="historyError" role="alert">{{ historyError }}</p>
       <p v-else-if="!loadingHistory && !entries.length">暂无补货记录。</p>
       <ul v-if="entries.length" class="restock-entries" aria-label="补货流水">

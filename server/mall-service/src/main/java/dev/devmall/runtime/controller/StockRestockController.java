@@ -11,7 +11,13 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.regex.Pattern;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,6 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/operations/products/{product}/inventory")
 @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
 public class StockRestockController {
+    private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
+    private static final Pattern FORMULA_PREFIX = Pattern.compile("^[\\p{Z}\\p{C}\\s]*[=+@＝＋－＠-]");
+
     public record RestockRequest(@NotNull @Min(1) @Max(StockRestockService.MAX_QUANTITY) Long quantity,
             @NotBlank @Size(min = 2, max = StockRestockService.MAX_REASON_LENGTH) String reason) {}
 
@@ -54,6 +63,27 @@ public class StockRestockController {
         limits.hit("stock-restock-read", jwt.getSubject(), 120, 60);
         var page = stock.history(Ids.read(product), Ids.read(sku), before == null ? null : Ids.read(before));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+    }
+
+    @GetMapping("/{sku}/restocks/export")
+    public ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
+            @PathVariable String sku) {
+        long skuId = Ids.read(sku);
+        limits.hit("stock-restock-export", jwt.getSubject(), 10, 60);
+        var content = new StringBuilder("\uFEFF流水号,操作人编号,补货时间 UTC,补货数量,补货原因\r\n");
+        for (var entry : stock.exportHistory(Ids.read(product), skuId)) {
+            content.append(csvText("'" + entry.id())).append(',').append(csvText("'" + entry.actorId())).append(',')
+                .append(Instant.ofEpochMilli(entry.createdAt())).append(',').append(entry.quantity()).append(',')
+                .append(csvText(entry.reason())).append("\r\n");
+        }
+        var attachment = ContentDisposition.attachment().filename("restocks-" + skuId + ".csv").build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(CSV)
+            .header(HttpHeaders.CONTENT_DISPOSITION, attachment.toString()).body(content.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String csvText(String text) {
+        String safe = FORMULA_PREFIX.matcher(text).find() ? "'" + text : text;
+        return '"' + safe.replace("\"", "\"\"") + '"';
     }
 
     @PostMapping("/{sku}/restocks")

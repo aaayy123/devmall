@@ -9,6 +9,7 @@ import 'element-plus/es/components/form/style/css'
 import 'element-plus/es/components/form-item/style/css'
 import 'element-plus/es/components/input/style/css'
 import { errorText, http } from '@/api/http'
+import CopyValueButton from '@/components/storefront/CopyValueButton.vue'
 
 interface Shipping { carrier: string; trackingNumber: string }
 interface Shipment extends Shipping { shippedAt: number }
@@ -80,7 +81,11 @@ onUnmounted(() => abort.abort())
       <p v-if="loading" role="status">正在读取物流…</p>
       <dl v-else-if="shipment" class="shipment-details">
         <dt>物流公司</dt><dd>{{ shipment.carrier }}</dd>
-        <dt>运单号</dt><dd>{{ shipment.trackingNumber }}</dd>
+        <dt>运单号</dt>
+        <dd class="tracking-number">
+          <span>{{ shipment.trackingNumber }}</span>
+          <CopyValueButton :value="shipment.trackingNumber" label="复制运单号" />
+        </dd>
         <dt>发货时间</dt><dd>{{ dayjs(shipment.shippedAt).format('YYYY-MM-DD HH:mm') }}</dd>
       </dl>
       <p v-else-if="missing">此订单没有录入物流信息。</p>
@@ -99,4 +104,5 @@ onUnmounted(() => abort.abort())
 <style scoped>
 .shipment-details { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
 .shipment-details dd { margin: 0; overflow-wrap: anywhere; }
+.tracking-number { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 </style>

@@ -1,5 +1,7 @@
 """Verify operator stock replenishment in the isolated self-operated DEV API."""
 from concurrent.futures import ThreadPoolExecutor
+import csv
+from io import StringIO
 from threading import Barrier
 from uuid import uuid4
 
@@ -36,7 +38,8 @@ def main():
     root = f"{products}/{pid}"
     inventory = f"{root}/inventory"
     restocks = f"{inventory}/{sku}/restocks"
-    change = {"quantity": 3, "reason": "售罄后补货"}
+    export = restocks + "/export"
+    change = {"quantity": 3, "reason": '=补货 "验收",复核'}
     request = idem()
 
     operator.call(restocks, "POST", change, headers=request, status=404)
@@ -46,13 +49,16 @@ def main():
     assert operator.call(restocks)["entries"] == []
 
     guest.call(inventory, status=401)
+    guest.call(export, status=401)
     guest.call(restocks, "POST", change, headers=request, status=401)
     for client in (buyer, support):
         client.call(inventory, status=403)
         client.call(restocks, status=403)
+        client.call(export, status=403)
         client.call(restocks, "POST", change, headers=request, status=403)
     foreign_sku = f"{inventory}/{other['skuId']}/restocks"
     operator.call(foreign_sku, status=404)
+    operator.call(foreign_sku + "/export", status=404)
     operator.call(foreign_sku, "POST", change, headers=request, status=404)
     operator.call(f"{products}/820000000000002001/inventory", status=404)
     for body in (change | {"quantity": 0}, change | {"quantity": 100001},
@@ -89,6 +95,14 @@ def main():
     assert conflict["code"] == "STOCK_RESTOCK_CONFLICT"
     assert operator.call(restocks)["entries"] == [entry]
     assert operator.call(f"{restocks}?before={entry['id']}")["entries"] == []
+    content, headers = operator.call(export, headers={"Accept": "text/csv"}, return_bytes=True, with_headers=True)
+    assert headers.get_content_type() == "text/csv" and headers.get("Cache-Control") == "no-store"
+    assert headers.get("Content-Disposition") == f'attachment; filename="restocks-{sku}.csv"'
+    columns, row = list(csv.reader(StringIO(content.decode("utf-8-sig"))))
+    assert columns == ["流水号", "操作人编号", "补货时间 UTC", "补货数量", "补货原因"]
+    assert row[:2] == ["'" + entry["id"], "'" + actor["id"]]
+    assert row[2].endswith("Z") and row[3:] == ["3", "'" + change["reason"]]
+    print("PASS CSV export scope, attachment format and formula-safe rows")
     assert_balance(operator, inventory, sku, (4, 3, 1, 0))
     assert guest.call(f"/catalog/products/{pid}")[0]["available"]
     print("PASS concurrent exact retries apply one replenishment and preserve the reserved unit")

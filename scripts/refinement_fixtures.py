@@ -32,7 +32,7 @@ class Client:
     def __init__(self):
         self.opener=build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.token=""
-    def call(self,path,method="GET",body=None,status=200,headers=None,session=False,with_headers=False):
+    def call(self,path,method="GET",body=None,status=200,headers=None,session=False,with_headers=False,return_bytes=False):
         all_headers={"Accept":"application/json"}
         if self.token: all_headers["Authorization"]="Bearer "+self.token
         if session: all_headers["X-DevMall-Session"]="1"
@@ -46,7 +46,7 @@ class Client:
         except HTTPError as failure: res=failure
         with res:
             raw=res.read()
-            value=json.loads(raw) if raw else None
+            value=raw if return_bytes else json.loads(raw) if raw else None
             assert res.status==status,(method,path,res.status,status,value if res.status>=400 else None)
             return (value,res.headers) if with_headers else value
     def login(self,user,pw):
