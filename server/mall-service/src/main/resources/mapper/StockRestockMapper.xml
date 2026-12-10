@@ -21,6 +21,18 @@
             <arg column="create_time" javaType="java.sql.Timestamp"/>
         </constructor>
     </resultMap>
+    <resultMap id="Adjustment" type="dev.devmall.runtime.mapper.StockRestockMapper$Adjustment">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="quantity" javaType="_long"/>
+            <arg column="available_before" javaType="_long"/>
+            <arg column="reason" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
     <select id="balances" resultMap="Balance">
         SELECT sku_id,capacity_qty,available_qty,reserved_qty,sold_qty FROM stock
         <choose>
@@ -49,5 +61,27 @@
     <update id="addToStock">
         UPDATE stock SET capacity_qty=capacity_qty+#{quantity},available_qty=available_qty+#{quantity},version=version+1
         WHERE sku_id=#{sku} AND capacity_qty&lt;=#{capacityLimit}-#{quantity}
+    </update>
+    <select id="lockBalance" resultMap="Balance">
+        SELECT sku_id,capacity_qty,available_qty,reserved_qty,sold_qty FROM stock WHERE sku_id=#{sku} FOR UPDATE
+    </select>
+    <sql id="adjustments">
+        SELECT id,product_id,sku_id,actor_id,quantity,available_before,reason,create_time FROM stock_adjustment
+    </sql>
+    <select id="findAdjustment" resultMap="Adjustment">
+        <include refid="adjustments"/> WHERE shop_id=#{shop} AND actor_id=#{actor} AND request_key=#{key}
+    </select>
+    <select id="adjustmentHistory" resultMap="Adjustment">
+        <include refid="adjustments"/> WHERE shop_id=#{shop} AND product_id=#{product} AND sku_id=#{sku}
+        <if test="before != null">AND id&lt;#{before}</if>
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <insert id="recordAdjustment">
+        INSERT INTO stock_adjustment (id,shop_id,product_id,sku_id,actor_id,request_key,nonce_hash,quantity,available_before,reason)
+        VALUES (#{c.id},#{c.shop},#{c.product},#{c.sku},#{c.actor},#{c.requestKey},#{c.nonceHash},#{c.quantity},#{c.availableBefore},#{c.reason})
+    </insert>
+    <update id="adjustStock">
+        UPDATE stock SET capacity_qty=capacity_qty+#{quantity},available_qty=available_qty+#{quantity},version=version+1
+        WHERE sku_id=#{sku} AND available_qty=#{availableBefore}
     </update>
 </mapper>

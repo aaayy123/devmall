@@ -1,4 +1,4 @@
-"""Verify operator stock replenishment in the isolated self-operated DEV API."""
+"""Verify operator replenishment and inventory adjustments in the isolated self-operated DEV API."""
 from concurrent.futures import ThreadPoolExecutor
 import csv
 from io import StringIO
@@ -39,9 +39,12 @@ def main():
     inventory = f"{root}/inventory"
     restocks = f"{inventory}/{sku}/restocks"
     export = restocks + "/export"
+    adjustments = f"{inventory}/{sku}/adjustments"
     change = {"quantity": 3, "reason": '=补货 "验收",复核'}
+    adjustment = {"quantity": -3, "availableBefore": 3, "reason": "盘亏复核"}
     request = idem()
 
+    operator.call(adjustments, "POST", adjustment, headers=idem(), status=404)
     operator.call(restocks, "POST", change, headers=request, status=404)
     operator.call(f"{root}/draft-inventory/{sku}", "POST", {"quantity": 1}, headers=idem())
     assert operator.call(f"{root}/publish", "POST", headers=idem()) == {"productId": pid, "activatedSkus": 1}
@@ -50,16 +53,19 @@ def main():
 
     guest.call(inventory, status=401)
     guest.call(export, status=401)
+    guest.call(adjustments, status=401)
     guest.call(restocks, "POST", change, headers=request, status=401)
     for client in (buyer, support):
         client.call(inventory, status=403)
         client.call(restocks, status=403)
         client.call(export, status=403)
         client.call(restocks, "POST", change, headers=request, status=403)
+        client.call(adjustments, "POST", adjustment, headers=idem(), status=403)
     foreign_sku = f"{inventory}/{other['skuId']}/restocks"
     operator.call(foreign_sku, status=404)
     operator.call(foreign_sku + "/export", status=404)
     operator.call(foreign_sku, "POST", change, headers=request, status=404)
+    operator.call(f"{inventory}/{other['skuId']}/adjustments", status=404)
     operator.call(f"{products}/820000000000002001/inventory", status=404)
     for body in (change | {"quantity": 0}, change | {"quantity": 100001},
                  change | {"reason": "补"}, change | {"reason": "x" * 201}):
@@ -107,16 +113,54 @@ def main():
     assert guest.call(f"/catalog/products/{pid}")[0]["available"]
     print("PASS concurrent exact retries apply one replenishment and preserve the reserved unit")
 
+    for bad in ({"quantity": 0}, {"availableBefore": -1}, {"quantity": 100001}, {"reason": "缺"}):
+        operator.call(adjustments, "POST", adjustment | bad, headers=idem(), status=400)
+    oversold = operator.call(adjustments, "POST", adjustment | {"quantity": -4}, headers=idem(), status=409)
+    assert oversold["code"] == "STOCK_AVAILABLE_LIMIT"
+    retryable = idem()
+    stale = operator.call(adjustments, "POST", adjustment | {"availableBefore": 4}, headers=retryable, status=409)
+    assert stale["code"] == "STOCK_ADJUSTMENT_STALE"
+    assert operator.call(adjustments)["entries"] == []
+    assert_balance(operator, inventory, sku, (4, 3, 1, 0))
+
+    def reduce_stock():
+        client = Client()
+        client.token = operator.token
+        retry = idem() | {"Idempotency-Key": retryable["Idempotency-Key"]}
+        start.wait()
+        return client.call(adjustments, "POST", adjustment, headers=retry)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(reduce_stock)
+        second = pool.submit(reduce_stock)
+        reduced = first.result()
+        assert second.result() == reduced
+    assert reduced["id"] and reduced["createdAt"] and reduced["actorId"] == actor["id"]
+    assert reduced["quantity"] == -3 and reduced["reason"] == adjustment["reason"]
+    assert reduced["availableBefore"] == 3 and reduced["availableAfter"] == 0
+    assert operator.call(adjustments, "POST", adjustment, headers=retryable) == reduced
+    mismatch = operator.call(adjustments, "POST", adjustment | {"reason": "改过的盘点原因"}, headers=retryable, status=409)
+    assert mismatch["code"] == "STOCK_ADJUSTMENT_CONFLICT"
+    assert_balance(operator, inventory, sku, (1, 0, 1, 0))
+    assert not guest.call(f"/catalog/products/{pid}")[0]["available"]
+    print("PASS stale count rollback, adjustment replay, and reservation protection")
+
     assert buyer.call(f"/orders/{original['id']}/cancel", "POST")["status"] == 60
-    assert_balance(operator, inventory, sku, (4, 4, 0, 0))
+    assert_balance(operator, inventory, sku, (1, 1, 0, 0))
     reordered = buyer.call("/orders", "POST", checkout, headers=idem())
     assert reordered["status"] == 10 and reordered["id"] != original["id"]
-    assert_balance(operator, inventory, sku, (4, 3, 1, 0))
+    assert_balance(operator, inventory, sku, (1, 0, 1, 0))
     assert buyer.call(f"/orders/{reordered['id']}/pay", "POST")["status"] == 20
-    assert_balance(operator, inventory, sku, (4, 3, 0, 1))
+    assert_balance(operator, inventory, sku, (1, 0, 0, 1))
+    increased = operator.call(adjustments, "POST",
+                              {"quantity": 2, "availableBefore": 0, "reason": "盘盈复核"}, headers=idem())
+    assert increased["availableBefore"] == 0 and increased["availableAfter"] == 2
+    assert_balance(operator, inventory, sku, (3, 2, 0, 1))
+    assert operator.call(adjustments)["entries"] == [increased, reduced]
+    assert operator.call(f"{adjustments}?before={increased['id']}")["entries"] == [reduced]
     assert operator.call(restocks)["entries"] == [entry]
     buyer.call("/addresses/" + address["id"], "DELETE", status=204)
-    print("PASS replenished inventory supports checkout, payment, and accurate reserved and sold quantities")
+    print("PASS adjusted inventory supports checkout, payment, and accurate reserved and sold quantities")
 
 
 if __name__ == "__main__":

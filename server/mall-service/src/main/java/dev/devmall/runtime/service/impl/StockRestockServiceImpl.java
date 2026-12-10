@@ -5,6 +5,8 @@ import dev.devmall.runtime.common.Ids;
 import dev.devmall.runtime.common.Secrets;
 import dev.devmall.runtime.mapper.StockRestockCatalogMapper;
 import dev.devmall.runtime.mapper.StockRestockMapper;
+import dev.devmall.runtime.mapper.StockRestockMapper.Adjustment;
+import dev.devmall.runtime.mapper.StockRestockMapper.AdjustmentCommand;
 import dev.devmall.runtime.mapper.StockRestockMapper.Balance;
 import dev.devmall.runtime.mapper.StockRestockMapper.Command;
 import dev.devmall.runtime.mapper.StockRestockMapper.Recorded;
@@ -24,7 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class StockRestockServiceImpl implements StockRestockService {
     private static final int INVENTORY_PAGE_SIZE = 30;
     private static final int HISTORY_PAGE_SIZE = 20;
-    private static final long MAX_CAPACITY = 9_000_000_000_000_000L;
 
     private final StorePolicy policy;
     private final StockRestockCatalogMapper catalog;
@@ -97,6 +98,48 @@ public class StockRestockServiceImpl implements StockRestockService {
         }
     }
 
+    @Override
+    public AdjustmentHistory adjustmentHistory(long product, long sku, Long before) {
+        long shop = managedShop(product, sku);
+        var rows = stock.adjustmentHistory(shop, product, sku, before, HISTORY_PAGE_SIZE + 1);
+        var entries = rows.stream().limit(HISTORY_PAGE_SIZE).map(StockRestockServiceImpl::adjustmentEntry).toList();
+        return new AdjustmentHistory(entries, rows.size() > HISTORY_PAGE_SIZE ? entries.getLast().id() : null);
+    }
+
+    @Override
+    public AdjustmentEntry adjust(long actor, long product, long sku, String key, String nonce, long quantity,
+            long availableBefore, String reason) {
+        if (quantity == 0 || quantity < -MAX_QUANTITY || quantity > MAX_QUANTITY
+                || availableBefore < 0 || availableBefore > MAX_CAPACITY) throw Fault.bad("INVALID_INPUT");
+        String cleanReason = normalizedReason(reason);
+        long shop = managedShop(product, sku);
+        try {
+            return Objects.requireNonNull(transactions.execute(status -> {
+                var recorded = stock.findAdjustment(shop, actor, key);
+                if (recorded.isPresent()) return replayAdjustment(recorded.get(), product, sku, quantity, availableBefore, cleanReason);
+                if (availableBefore + quantity < 0) throw Fault.conflict("STOCK_AVAILABLE_LIMIT");
+                if (availableBefore + quantity > MAX_CAPACITY) throw Fault.conflict("STOCK_CAPACITY_LIMIT");
+                var command = new AdjustmentCommand(ids.next(), shop, product, sku, actor, key, Secrets.digest(nonce),
+                    quantity, availableBefore, cleanReason);
+                try {
+                    if (stock.recordAdjustment(command) != 1) throw Fault.unavailable();
+                } catch (DuplicateKeyException collision) {
+                    throw new DuplicateClaim(collision);
+                }
+                var balance = stock.lockBalance(sku).orElseThrow(() -> Fault.conflict("STOCK_NOT_INITIALIZED"));
+                if (balance.available() != availableBefore) throw Fault.conflict("STOCK_ADJUSTMENT_STALE");
+                if (balance.capacity() + quantity > MAX_CAPACITY) throw Fault.conflict("STOCK_CAPACITY_LIMIT");
+                if (stock.adjustStock(sku, quantity, availableBefore) != 1) throw Fault.unavailable();
+                return stock.findAdjustment(shop, actor, key).map(StockRestockServiceImpl::adjustmentEntry)
+                    .orElseThrow(Fault::unavailable);
+            }));
+        } catch (DuplicateClaim collision) {
+            return stock.findAdjustment(shop, actor, key)
+                .map(row -> replayAdjustment(row, product, sku, quantity, availableBefore, cleanReason))
+                .orElseThrow(() -> Fault.conflict("STOCK_ADJUSTMENT_CONFLICT"));
+        }
+    }
+
     private long managedShop(long product, long sku) {
         long shop = policy.requiredShop();
         if (!catalog.managesPublishedSku(shop, product, sku)) throw Fault.missing();
@@ -118,6 +161,20 @@ public class StockRestockServiceImpl implements StockRestockService {
             throw Fault.conflict("STOCK_RESTOCK_CONFLICT");
         }
         return entry(row);
+    }
+
+    private static AdjustmentEntry adjustmentEntry(Adjustment row) {
+        return new AdjustmentEntry(Long.toString(row.id()), row.quantity(), row.availableBefore(),
+            row.availableBefore() + row.quantity(), row.reason(), row.created().getTime(), Long.toString(row.actor()));
+    }
+
+    private static AdjustmentEntry replayAdjustment(Adjustment row, long product, long sku, long quantity,
+            long availableBefore, String reason) {
+        if (row.product() != product || row.sku() != sku || row.quantity() != quantity
+                || row.availableBefore() != availableBefore || !row.reason().equals(reason)) {
+            throw Fault.conflict("STOCK_ADJUSTMENT_CONFLICT");
+        }
+        return adjustmentEntry(row);
     }
 
     private static String normalizedReason(String reason) {

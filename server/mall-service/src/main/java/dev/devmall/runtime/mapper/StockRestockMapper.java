@@ -12,6 +12,10 @@ public interface StockRestockMapper {
     record Recorded(long id, long product, long sku, long actor, long quantity, String reason, Timestamp created) {}
     record Command(long id, long shop, long product, long sku, long actor, String requestKey,
                    byte[] nonceHash, long quantity, String reason) {}
+    record Adjustment(long id, long product, long sku, long actor, long quantity, long availableBefore,
+                      String reason, Timestamp created) {}
+    record AdjustmentCommand(long id, long shop, long product, long sku, long actor, String requestKey,
+                             byte[] nonceHash, long quantity, long availableBefore, String reason) {}
 
     List<Balance> balances(@Param("skus") List<Long> skus);
     Optional<Long> lockCapacity(@Param("sku") long sku);
@@ -20,4 +24,10 @@ public interface StockRestockMapper {
                            @Param("before") Long before, @Param("limit") int limit);
     int record(@Param("c") Command command);
     int addToStock(@Param("sku") long sku, @Param("quantity") long quantity, @Param("capacityLimit") long capacityLimit);
+    Optional<Balance> lockBalance(@Param("sku") long sku);
+    Optional<Adjustment> findAdjustment(@Param("shop") long shop, @Param("actor") long actor, @Param("key") String key);
+    List<Adjustment> adjustmentHistory(@Param("shop") long shop, @Param("product") long product, @Param("sku") long sku,
+                                       @Param("before") Long before, @Param("limit") int limit);
+    int recordAdjustment(@Param("c") AdjustmentCommand command);
+    int adjustStock(@Param("sku") long sku, @Param("quantity") long quantity, @Param("availableBefore") long availableBefore);
 }

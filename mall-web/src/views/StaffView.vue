@@ -272,7 +272,7 @@ function exit(){
             </el-popconfirm>
           </template>
           <template v-else>
-            <el-button size="small" :disabled="busy" @click="restockingProduct=p">库存补货</el-button>
+            <el-button size="small" :disabled="busy" @click="restockingProduct=p">库存管理</el-button>
             <button class="demo-btn" :disabled="busy" @click="shopStatus(p)">{{ p.status===1?'下架':'上架' }}</button>
           </template>
         </div>

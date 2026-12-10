@@ -4,6 +4,7 @@ import java.util.List;
 
 public interface StockRestockService {
     long MAX_QUANTITY = 100_000;
+    long MAX_CAPACITY = 9_000_000_000_000_000L;
     int MAX_REASON_LENGTH = 200;
     int EXPORT_LIMIT = 500;
 
@@ -11,6 +12,9 @@ public interface StockRestockService {
     record Inventory(List<Variant> variants, String nextSku) {}
     record Entry(String id, long quantity, String reason, long createdAt, String actorId) {}
     record History(List<Entry> entries, String nextCursor) {}
+    record AdjustmentEntry(String id, long quantity, long availableBefore, long availableAfter,
+                           String reason, long createdAt, String actorId) {}
+    record AdjustmentHistory(List<AdjustmentEntry> entries, String nextCursor) {}
 
     Inventory inventory(long product, long afterSku);
 
@@ -19,4 +23,7 @@ public interface StockRestockService {
     List<Entry> exportHistory(long product, long sku);
 
     Entry restock(long actor, long product, long sku, String key, String nonce, long quantity, String reason);
+    AdjustmentHistory adjustmentHistory(long product, long sku, Long before);
+    AdjustmentEntry adjust(long actor, long product, long sku, String key, String nonce, long quantity,
+                           long availableBefore, String reason);
 }
