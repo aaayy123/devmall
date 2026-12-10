@@ -47,6 +47,16 @@ public class CatalogTaxonomyServiceImpl implements CatalogTaxonomyService {
     }
 
     @Override
+    public History history(Kind kind, long id, Long before) {
+        long shop = shop();
+        if (mapper.findItem(kind, id).isEmpty()) throw Fault.missing();
+        var rows = mapper.history(shop, kind, id, before, PAGE_SIZE + 1);
+        var entries = rows.stream().limit(PAGE_SIZE).map(row -> new Revision(Long.toString(row.version()), row.name(),
+            row.sortNo(), row.active(), Long.toString(row.actor()), row.created().getTime())).toList();
+        return new History(entries, rows.size() > PAGE_SIZE ? entries.getLast().version() : null);
+    }
+
+    @Override
     public Item create(long actor, Kind kind, Long parent, String name, long sortNo) {
         if (kind == Kind.BRAND && parent != null) throw Fault.bad("INVALID_INPUT");
         validateSort(kind, sortNo);

@@ -57,6 +57,11 @@ def run(guest, operator, buyer, support):
     assert operator.call(brands, "POST", {"name": marker.lower()}, status=409)["code"] == "TAXONOMY_DUPLICATE_NAME"
     brand = change_active(operator, brands, brand, True, name=marker + " 品牌")
     assert brand["version"] == "1"
+    brand_history = f"{brands}/{brand['id']}/history"
+    guest.call(brand_history, status=401)
+    buyer.call(brand_history, status=403)
+    support.call(brand_history, status=403)
+    operator.call(f"{categories}/{brand['id']}/history", status=404)
     stale = operator.call(f"{brands}/{brand['id']}", "PUT", {"name": marker, "active": False, "version": "0"}, status=409)
     assert stale["code"] == "TAXONOMY_CHANGED"
     assert operator.call(f"{categories}?" + urlencode({"after": str(int(category["id"]) - 1), "keyword": marker})) == {
@@ -106,11 +111,22 @@ def run(guest, operator, buyer, support):
     category = change_active(operator, categories, category, True, sortNo=25)
     reopened = operator.call(other_editor, "PUT", edit_fields(other_view, categoryId=category["id"], brandId=brand["id"]))
     assert reopened["version"] == "1" and category["sortNo"] == 25
+    revisions = operator.call(brand_history)
+    assert revisions["next"] is None
+    entries = revisions["entries"]
+    assert [(entry["version"], entry["name"], entry["active"]) for entry in entries] == [
+        ("3", brand["name"], True), ("2", brand["name"], False), ("1", brand["name"], True), ("0", marker, True),
+    ]
+    assert all(entry["createdAt"] > 0 and entry["actorId"].isdigit() for entry in entries)
+    assert operator.call(brand_history + "?before=2")["entries"] == entries[2:]
+    assert operator.call(brand_history + "?before=0")["entries"] == []
+    assert operator.call(f"{categories}/{category['id']}/history")["entries"][0]["sortNo"] == 25
     change_active(operator, brands, brand, False)
     change_active(operator, categories, category, False)
     buyer.call(f"/orders/{order['id']}/cancel", "POST")
     buyer.call("/addresses/" + address["id"], "DELETE", status=204)
     print("PASS disabled taxonomy preserves products and orders, blocks reassignment, and can reopen")
+    print("PASS scoped taxonomy history preserves names, status, actor, timestamps and revision order")
 
 
 if __name__ == "__main__":

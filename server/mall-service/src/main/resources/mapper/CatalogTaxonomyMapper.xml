@@ -11,6 +11,16 @@
             <arg column="version" javaType="_long"/>
         </constructor>
     </resultMap>
+    <resultMap id="Audit" type="dev.devmall.runtime.mapper.CatalogTaxonomyMapper$Audit">
+        <constructor>
+            <arg column="version" javaType="_long"/>
+            <arg column="name" javaType="string"/>
+            <arg column="sort_no" javaType="_long"/>
+            <arg column="status" javaType="_boolean"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
     <sql id="selectItem">
         <choose>
             <when test="kind.name() == 'CATEGORY'">
@@ -45,6 +55,15 @@
     </select>
     <select id="lockItem" resultMap="Row">
         <include refid="selectItem"/> AND t.id=#{id} FOR UPDATE OF t
+    </select>
+    <select id="findItem" resultMap="Row">
+        <include refid="selectItem"/> AND t.id=#{id}
+    </select>
+    <select id="history" resultMap="Audit">
+        SELECT version,name,sort_no,status,actor_id,create_time FROM catalog_taxonomy_audit
+        WHERE kind=#{kind} AND taxon_id=#{id} AND shop_id=#{shop}
+        <if test="before != null">AND version&lt;#{before}</if>
+        ORDER BY version DESC LIMIT #{limit}
     </select>
     <select id="duplicate" resultType="boolean">
         SELECT EXISTS (

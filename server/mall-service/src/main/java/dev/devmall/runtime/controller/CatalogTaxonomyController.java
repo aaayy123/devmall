@@ -62,6 +62,14 @@ public class CatalogTaxonomyController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
+    @GetMapping("/{kind}/{id}/history")
+    public ResponseEntity<CatalogTaxonomyService.History> history(@AuthenticationPrincipal Jwt jwt, @PathVariable String kind,
+            @PathVariable String id, @RequestParam(required = false) String before) {
+        limits.hit("catalog-taxonomy-read", jwt.getSubject(), 120, 60);
+        var page = taxonomy.history(kind(kind), Ids.read(id), before == null ? null : version(before));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+    }
+
     @PostMapping("/{kind}")
     public ResponseEntity<CatalogTaxonomyService.Item> create(@AuthenticationPrincipal Jwt jwt, @PathVariable String kind,
             @Valid @RequestBody CreateRequest input, HttpServletRequest request) {
@@ -75,7 +83,7 @@ public class CatalogTaxonomyController {
     public ResponseEntity<CatalogTaxonomyService.Item> update(@AuthenticationPrincipal Jwt jwt, @PathVariable String kind,
             @PathVariable String id, @Valid @RequestBody UpdateRequest input, HttpServletRequest request) {
         limitWrite(jwt, request);
-        var row = taxonomy.update(Ids.user(jwt), kind(kind), Ids.read(id), "0".equals(input.version()) ? 0 : Ids.read(input.version()),
+        var row = taxonomy.update(Ids.user(jwt), kind(kind), Ids.read(id), version(input.version()),
             input.name(), input.sortNo() == null ? 0 : input.sortNo(), input.active());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(row);
     }
@@ -83,6 +91,10 @@ public class CatalogTaxonomyController {
     private void limitWrite(Jwt jwt, HttpServletRequest request) {
         limits.hit("catalog-taxonomy-ip", request.getRemoteAddr(), 60, 60);
         limits.hit("catalog-taxonomy-actor", jwt.getSubject(), 30, 60);
+    }
+
+    private static long version(String value) {
+        return "0".equals(value) ? 0L : Ids.read(value);
     }
 
     private static Kind kind(String route) {
