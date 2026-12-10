@@ -85,13 +85,41 @@ public class StockRestockController {
         limits.hit("stock-restock-export", jwt.getSubject(), 10, 60);
         var content = new StringBuilder("\uFEFF流水号,操作人编号,补货时间 UTC,补货数量,补货原因\r\n");
         for (var entry : stock.exportHistory(Ids.read(product), skuId)) {
-            content.append(csvText("'" + entry.id())).append(',').append(csvText("'" + entry.actorId())).append(',')
-                .append(Instant.ofEpochMilli(entry.createdAt())).append(',').append(entry.quantity()).append(',')
+            auditColumns(content, entry.id(), entry.actorId(), entry.createdAt()).append(entry.quantity()).append(',')
                 .append(csvText(entry.reason())).append("\r\n");
         }
-        var attachment = ContentDisposition.attachment().filename("restocks-" + skuId + ".csv").build();
+        return csvAttachment("restocks-" + skuId + ".csv", content);
+    }
+
+    @GetMapping("/{sku}/adjustments/export")
+    public ResponseEntity<byte[]> exportAdjustments(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
+            @PathVariable String sku) {
+        long skuId = Ids.read(sku);
+        limits.hit("stock-restock-export", jwt.getSubject(), 10, 60);
+        var content = new StringBuilder("\uFEFF流水号,操作人编号,盘点时间 UTC,盘点差异,调整前可售,调整后可售,盘点原因\r\n");
+        for (var entry : stock.exportAdjustments(Ids.read(product), skuId)) {
+            auditColumns(content, entry.id(), entry.actorId(), entry.createdAt()).append(entry.quantity()).append(',')
+                .append(csvBalance(entry.availableBefore())).append(',').append(csvBalance(entry.availableAfter())).append(',')
+                .append(csvText(entry.reason())).append("\r\n");
+        }
+        return csvAttachment("adjustments-" + skuId + ".csv", content);
+    }
+
+    private static StringBuilder auditColumns(StringBuilder content, String id, String actor, long timestamp) {
+        return content.append(csvText("'" + id)).append(',').append(csvText("'" + actor)).append(',')
+            .append(Instant.ofEpochMilli(timestamp)).append(',');
+    }
+
+    private static ResponseEntity<byte[]> csvAttachment(String filename, StringBuilder content) {
+        var attachment = ContentDisposition.attachment().filename(filename).build();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(CSV)
-            .header(HttpHeaders.CONTENT_DISPOSITION, attachment.toString()).body(content.toString().getBytes(StandardCharsets.UTF_8));
+            .header(HttpHeaders.CONTENT_DISPOSITION, attachment.toString())
+            .body(content.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String csvBalance(long quantity) {
+        // A spreadsheet may round numbers beyond 15 significant digits.
+        return quantity >= 1_000_000_000_000_000L ? csvText("'" + quantity) : Long.toString(quantity);
     }
 
     private static String csvText(String text) {

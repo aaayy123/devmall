@@ -107,6 +107,13 @@ public class StockRestockServiceImpl implements StockRestockService {
     }
 
     @Override
+    public List<AdjustmentEntry> exportAdjustments(long product, long sku) {
+        long shop = managedShop(product, sku);
+        return stock.adjustmentHistory(shop, product, sku, null, EXPORT_LIMIT).stream()
+            .map(StockRestockServiceImpl::adjustmentEntry).toList();
+    }
+
+    @Override
     public AdjustmentEntry adjust(long actor, long product, long sku, String key, String nonce, long quantity,
             long availableBefore, String reason) {
         if (quantity == 0 || quantity < -MAX_QUANTITY || quantity > MAX_QUANTITY

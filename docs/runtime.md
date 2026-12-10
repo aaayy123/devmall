@@ -48,6 +48,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 运营库存补货 | GET /operations/products/{id}/inventory，GET/POST /operations/products/{id}/inventory/{sku}/restocks | 运营和超管可为已发布的自营规格补货，每次 1–100,000 件，填写补货原因。库存余额与流水同事务保存，原预留量和已售量保持不变。相同请求可用原幂等键重试。 |
 | 导出补货流水 | GET /operations/products/{id}/inventory/{sku}/restocks/export | 导出所选自营规格最近 500 条记录，包含流水号、操作人、UTC 时间、数量与原因。CSV 中的编号按文本输出，补货原因会做公式转义。 |
 | 运营盘点调整 | GET/POST /operations/products/{id}/inventory/{sku}/adjustments | 按所选规格查询流水或提交盘点差异。`quantity` 为非零整数，绝对值最多 100,000，`availableBefore` 为页面读到的可售量。库存变化时返回冲突，刷新后核对差异再提交。沿用补货接口的幂等请求头。 |
+| 导出盘点流水 | GET /operations/products/{id}/inventory/{sku}/adjustments/export | 导出所选自营规格最近 500 条盘点记录，包括盘点差异、调整前后可售量、原因、操作人及 UTC 时间。 |
 | 购物车 | GET /cart、POST/PUT/DELETE /cart/items/{sku} | user_id+sku_id，限制每 SKU 1–99 |
 | 订单 | GET/POST /orders、GET /orders/{id}、POST /orders/{id}/{pay,cancel,receive} | 定位表和桶内均按当前 user_id；收件地址归属；服务器按 SKU 重算 |
 | 商家商品和订单 | GET /merchant/{products,orders}、PATCH /merchant/products/{id}/visibility、POST /merchant/orders/{id}/ship | 请求角色 + 方法权限；数据库验证店铺 owner；跨店 ID 不返回结果 |

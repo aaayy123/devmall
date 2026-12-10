@@ -69,6 +69,7 @@ const selected = computed(() => inventory.value.find(variant => variant.id === s
 const mode = ref<'restock' | 'adjustment'>('restock')
 const adjusting = computed(() => mode.value === 'adjustment')
 const action = computed(() => adjusting.value ? '盘点调整' : '补货')
+const ledger = computed(() => adjusting.value ? 'adjustments' : 'restocks')
 
 const entries = ref<StockEntry[]>([])
 const nextHistory = ref<string | null>(null)
@@ -85,12 +86,8 @@ const saving = ref(false)
 const submitError = ref('')
 const notice = ref('')
 
-function restocks(sku: string) {
-  return `${endpoint}/${encodeURIComponent(sku)}/restocks`
-}
-
 function movementEndpoint(sku: string) {
-  return adjusting.value ? `${endpoint}/${encodeURIComponent(sku)}/adjustments` : restocks(sku)
+  return `${endpoint}/${encodeURIComponent(sku)}/${ledger.value}`
 }
 
 function attemptStorageKey(sku: string) {
@@ -182,20 +179,24 @@ async function loadHistory(append = false) {
 async function exportHistory() {
   const sku = selectedId.value
   if (!sku || exporting.value) return
+  const route = movementEndpoint(sku)
+  const filename = `${ledger.value}-${sku}.csv`
   exporting.value = true
   exportError.value = ''
   try {
-    const { data } = await http.get<Blob>(restocks(sku) + '/export', { responseType: 'blob', signal: abort.signal })
+    const { data } = await http.get<Blob>(route + '/export', { responseType: 'blob', signal: abort.signal })
     const url = URL.createObjectURL(data)
     const download = document.createElement('a')
     download.href = url
-    download.download = `restocks-${sku}.csv`
+    download.download = filename
     document.body.append(download)
     download.click()
     download.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch (e: unknown) {
-    if (sku === selectedId.value) exportError.value = errorText(e)
+    if (route === movementEndpoint(selectedId.value)) {
+      exportError.value = isAxiosError(e) && e.response?.status === 429 ? '导出太频繁，请稍后重试。' : errorText(e)
+    }
   } finally {
     exporting.value = false
   }
@@ -331,7 +332,7 @@ onUnmounted(() => abort.abort())
       <div class="restock-history-heading">
         <h3>{{ action }}流水</h3>
         <ElButton size="small" :loading="loadingHistory" :disabled="saving" @click="loadHistory()">刷新流水</ElButton>
-        <ElButton v-if="!adjusting" size="small" :loading="exporting" :disabled="saving" @click="exportHistory">导出最近 500 条</ElButton>
+        <ElButton size="small" :loading="exporting" :disabled="saving" @click="exportHistory">导出最近 500 条</ElButton>
       </div>
       <p v-if="exportError" role="alert">{{ exportError }}</p>
       <p v-if="historyError" role="alert">{{ historyError }}</p>

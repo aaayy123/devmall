@@ -24,6 +24,7 @@ public interface StockRestockService {
 
     Entry restock(long actor, long product, long sku, String key, String nonce, long quantity, String reason);
     AdjustmentHistory adjustmentHistory(long product, long sku, Long before);
+    List<AdjustmentEntry> exportAdjustments(long product, long sku);
     AdjustmentEntry adjust(long actor, long product, long sku, String key, String nonce, long quantity,
                            long availableBefore, String reason);
 }

@@ -17,6 +17,14 @@ def assert_balance(client, inventory, sku, expected):
     assert actual == expected, (actual, expected)
 
 
+def csv_rows(client, path, filename):
+    content, headers = client.call(path, headers={"Accept": "text/csv"}, return_bytes=True, with_headers=True)
+    assert headers.get_content_type() == "text/csv" and headers.get("Cache-Control") == "no-store"
+    assert headers.get("Content-Disposition") == f'attachment; filename="{filename}"'
+    assert content.startswith(b"\xef\xbb\xbf")
+    return list(csv.reader(StringIO(content.decode("utf-8-sig"))))
+
+
 def main():
     guest, operator, buyer, support = (Client() for _ in range(4))
     actor = operator.login("dev-operator", "DevOperator-2026!")
@@ -40,8 +48,9 @@ def main():
     restocks = f"{inventory}/{sku}/restocks"
     export = restocks + "/export"
     adjustments = f"{inventory}/{sku}/adjustments"
+    adjustment_export = adjustments + "/export"
     change = {"quantity": 3, "reason": '=补货 "验收",复核'}
-    adjustment = {"quantity": -3, "availableBefore": 3, "reason": "盘亏复核"}
+    adjustment = {"quantity": -3, "availableBefore": 3, "reason": '＋盘亏 "复核",货架'}
     request = idem()
 
     operator.call(adjustments, "POST", adjustment, headers=idem(), status=404)
@@ -54,11 +63,13 @@ def main():
     guest.call(inventory, status=401)
     guest.call(export, status=401)
     guest.call(adjustments, status=401)
+    guest.call(adjustment_export, status=401)
     guest.call(restocks, "POST", change, headers=request, status=401)
     for client in (buyer, support):
         client.call(inventory, status=403)
         client.call(restocks, status=403)
         client.call(export, status=403)
+        client.call(adjustment_export, status=403)
         client.call(restocks, "POST", change, headers=request, status=403)
         client.call(adjustments, "POST", adjustment, headers=idem(), status=403)
     foreign_sku = f"{inventory}/{other['skuId']}/restocks"
@@ -66,6 +77,7 @@ def main():
     operator.call(foreign_sku + "/export", status=404)
     operator.call(foreign_sku, "POST", change, headers=request, status=404)
     operator.call(f"{inventory}/{other['skuId']}/adjustments", status=404)
+    operator.call(f"{inventory}/{other['skuId']}/adjustments/export", status=404)
     operator.call(f"{products}/820000000000002001/inventory", status=404)
     for body in (change | {"quantity": 0}, change | {"quantity": 100001},
                  change | {"reason": "补"}, change | {"reason": "x" * 201}):
@@ -101,10 +113,7 @@ def main():
     assert conflict["code"] == "STOCK_RESTOCK_CONFLICT"
     assert operator.call(restocks)["entries"] == [entry]
     assert operator.call(f"{restocks}?before={entry['id']}")["entries"] == []
-    content, headers = operator.call(export, headers={"Accept": "text/csv"}, return_bytes=True, with_headers=True)
-    assert headers.get_content_type() == "text/csv" and headers.get("Cache-Control") == "no-store"
-    assert headers.get("Content-Disposition") == f'attachment; filename="restocks-{sku}.csv"'
-    columns, row = list(csv.reader(StringIO(content.decode("utf-8-sig"))))
+    columns, row = csv_rows(operator, export, f"restocks-{sku}.csv")
     assert columns == ["流水号", "操作人编号", "补货时间 UTC", "补货数量", "补货原因"]
     assert row[:2] == ["'" + entry["id"], "'" + actor["id"]]
     assert row[2].endswith("Z") and row[3:] == ["3", "'" + change["reason"]]
@@ -158,6 +167,13 @@ def main():
     assert_balance(operator, inventory, sku, (3, 2, 0, 1))
     assert operator.call(adjustments)["entries"] == [increased, reduced]
     assert operator.call(f"{adjustments}?before={increased['id']}")["entries"] == [reduced]
+    columns, addition, deduction = csv_rows(operator, adjustment_export, f"adjustments-{sku}.csv")
+    assert columns == ["流水号", "操作人编号", "盘点时间 UTC", "盘点差异", "调整前可售", "调整后可售", "盘点原因"]
+    assert addition[:2] == ["'" + increased["id"], "'" + actor["id"]]
+    assert deduction[:2] == ["'" + reduced["id"], "'" + actor["id"]]
+    assert addition[2].endswith("Z") and addition[3:] == ["2", "0", "2", "盘盈复核"]
+    assert deduction[2].endswith("Z") and deduction[3:] == ["-3", "3", "0", "'" + adjustment["reason"]]
+    print("PASS adjustment CSV preserves audit scope, quantity changes and formula-safe reasons")
     assert operator.call(restocks)["entries"] == [entry]
     buyer.call("/addresses/" + address["id"], "DELETE", status=204)
     print("PASS adjusted inventory supports checkout, payment, and accurate reserved and sold quantities")
