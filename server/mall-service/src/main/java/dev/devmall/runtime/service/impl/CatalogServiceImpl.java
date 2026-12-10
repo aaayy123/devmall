@@ -119,14 +119,14 @@ public class CatalogServiceImpl implements CatalogService {
         return managedViews(productMapper.operated(policy.requiredShop(),status));
     }
     @Override
-    public OperationsPage operationsPage(Integer status,String keyword,int requestedPage,int requestedSize) {
+    public OperationsPage operationsPage(Integer status,String keyword,Long category,Long brand,int requestedPage,int requestedSize) {
         validateOperationsStatus(status);
         String text=keyword==null?"":keyword.strip();
         int page=Math.max(requestedPage,1);
         int size=requestedSize<=0?DEFAULT_OPERATIONS_PAGE_SIZE:Math.min(requestedSize,MAX_OPERATIONS_PAGE_SIZE);
         if(text.length()>80 || ((long)page-1)*size>MAX_OPERATIONS_OFFSET) throw Fault.bad("INVALID_PAGE");
         return Objects.requireNonNull(productReadTx.execute(tx->{
-            var query=new ProductMapper.OperationsPageQuery(policy.requiredShop(),status,text);
+            var query=new ProductMapper.OperationsPageQuery(policy.requiredShop(),status,text,category,brand);
             long total=productMapper.operationsCount(query);
             if(total==0) return new OperationsPage(List.of(),0,1,size);
             int actual=(int)Math.min(page,(total-1)/size+1);

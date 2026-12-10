@@ -96,6 +96,16 @@ def run(guest, operator, buyer, support):
     for data in (operator.call(options), guest.call("/catalog")):
         assert category["id"] not in {value["id"] for value in data["categories"]}
         assert brand["id"] not in {value["id"] for value in data["brands"]}
+    page_path = products + "/page?"
+    linked = ({"categoryId": category["id"]}, {"brandId": brand["id"]},
+              {"categoryId": category["id"], "brandId": brand["id"], "keyword": marker, "status": 1})
+    for filters in linked:
+        page = operator.call(page_path + urlencode(filters))
+        assert page["total"] == 1 and [row["id"] for row in page["list"]] == [pid]
+    assert operator.call(page_path + urlencode({"categoryId": original_category["id"], "brandId": brand["id"]}))["total"] == 0
+    invalid = operator.call(page_path + "brandId=0", status=400)
+    assert invalid["code"] == "INVALID_ID"
+    support.call(page_path + urlencode(linked[1]), status=403)
     assert guest.call("/catalog/products/" + pid)[0]["name"] == seed["name"]
     view = operator.call(editor)
     assert (view["categoryId"], view["brandId"]) == (category["id"], brand["id"])
@@ -136,6 +146,7 @@ def run(guest, operator, buyer, support):
     print("PASS disabled taxonomy preserves products and orders, blocks reassignment, and can reopen")
     print("PASS draft brand creation, stored replay after deactivation, and unbranded compatibility")
     print("PASS scoped taxonomy history preserves names, status, actor, timestamps and revision order")
+    print("PASS operations finds linked products for disabled categories and brands with scoped filters")
 
 
 if __name__ == "__main__":

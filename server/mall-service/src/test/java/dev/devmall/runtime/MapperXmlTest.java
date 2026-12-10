@@ -140,12 +140,13 @@ class MapperXmlTest {
 
     @Test void operationsPageAndCountApplySameScopedAndBoundSearch(){
         String keyword="O'Reilly tea 🍵";
-        var args=Map.of("q",new ProductMapper.OperationsPageQuery(10,2,keyword),"size",24,"offset",24L);
+        var args=Map.of("q",new ProductMapper.OperationsPageQuery(10,2,keyword,11L,12L),"size",24,"offset",24L);
         for(var id:List.of("operationsCount","operationsPage")){
             var query=sql(ProductMapper.class,id,args);
-            assertTrue(normalized(query).contains("shop_id=? AND is_deleted=0 AND status=? AND LOCATE(?,name)>0"));
+            assertTrue(normalized(query).contains("shop_id=? AND is_deleted=0 AND status=? AND LOCATE(?,name)>0 AND category_id=? AND brand_id=?"));
             assertFalse(normalized(query).contains(keyword));
-            assertTrue(query.getParameterMappings().stream().map(p->p.getProperty()).toList().containsAll(List.of("q.shop","q.status","q.keyword")));
+            assertTrue(query.getParameterMappings().stream().map(p->p.getProperty()).toList()
+                .containsAll(List.of("q.shop","q.status","q.keyword","q.category","q.brand")));
         }
         assertTrue(normalized(sql(ProductMapper.class,"operationsPage",args)).contains("id DESC LIMIT ? OFFSET ?"));
     }

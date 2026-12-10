@@ -29,7 +29,7 @@ public interface CatalogService {
     void visibility(long owner,long product,boolean live);
     List<String> hot();
     List<Managed> operated(Integer status);
-    OperationsPage operationsPage(Integer status,String keyword,int page,int size);
+    OperationsPage operationsPage(Integer status,String keyword,Long category,Long brand,int page,int size);
     void operateVisibility(long product,boolean live);
     List<Flash> flashes();
 }

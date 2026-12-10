@@ -40,6 +40,7 @@ const current=computed(()=>selectedOrderId.value?(foundOrder.value?[foundOrder.v
   :isOps.value?commerce.operationOrders:commerce.supportOrders)
 interface Product {id:string; name:string; priceCents:number; status:number}
 interface ProductPage {list:Product[];total:number;page:number;size:number}
+interface TaxonomyFilter {kind:'category'|'brand'; id:string; name:string}
 interface Category {id:string; parentId:string|null; label:string}
 interface Brand {id:string; name:string}
 interface ProductDraft {categoryId:string;brandId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
@@ -47,6 +48,7 @@ interface Thread {id:string;name:string;messages:{id:string;text:string;sender:s
 const products=ref<Product[]>([])
 const productStatus=ref<'all'|0|1|2>('all')
 const productQuery=ref('')
+const taxonomyFilter=ref<TaxonomyFilter>()
 const appliedProductQuery=ref('')
 const productPage=ref(1)
 const productTotal=ref(0)
@@ -127,6 +129,8 @@ async function refresh(){
       try{
         const {data}=await http.get<ProductPage>('/operations/products/page',{params:{
           status:status==='all'?undefined:status,keyword:appliedProductQuery.value||undefined,page:productPage.value,size:productPageSize,
+          categoryId:taxonomyFilter.value?.kind==='category'?taxonomyFilter.value.id:undefined,
+          brandId:taxonomyFilter.value?.kind==='brand'?taxonomyFilter.value.id:undefined,
         }})
         if(request===productFetch && tab.value==='products'){
           products.value=data.list;productTotal.value=data.total;productPage.value=data.page;loadedProducts.value=true
@@ -140,11 +144,19 @@ async function refresh(){
 function applyProductFilters(){
   appliedProductQuery.value=productQuery.value.trim();productPage.value=1;void refresh()
 }
+function filterByTaxonomy(filter?:TaxonomyFilter){
+  taxonomyOpen.value=false
+  taxonomyFilter.value=filter
+  if(filter){productStatus.value='all';productQuery.value=''}
+  products.value=[];productTotal.value=0;loadedProducts.value=false
+  applyProductFilters()
+}
 function goToProductPage(page:number){
   if(page===productPage.value)return
   productPage.value=page;void refresh()
 }
 function showRecentProduct(status:0|1){
+  taxonomyFilter.value=undefined
   productStatus.value=status;productQuery.value='';appliedProductQuery.value='';productPage.value=1
 }
 onMounted(()=>void refresh())
@@ -266,6 +278,11 @@ function exit(){
           <el-button native-type="submit">筛选商品</el-button>
         </form>
       </div>
+      <div v-if="taxonomyFilter">
+        <el-tag closable @close="filterByTaxonomy()">
+          {{ taxonomyFilter.kind==='category'?'分类':'品牌' }} · {{ taxonomyFilter.name }}
+        </el-tag>
+      </div>
       <p v-if="draftNotice" role="status">{{ draftNotice }}</p>
       <p v-if="loadingProducts" aria-live="polite">正在加载商品…</p>
       <p v-else-if="loadedProducts&&!products.length&&!error">没有符合条件的商品。</p>
@@ -325,7 +342,7 @@ function exit(){
       <DraftInventoryDialog v-if="inventoryProduct" :product="inventoryProduct" @close="inventoryProduct=null" />
       <CatalogEditDialog v-if="editingProduct" :key="editingProduct.id" :product-id="editingProduct.id"
         @close="editingProduct=null" @saved="productSaved" />
-      <CatalogTaxonomyDialog v-if="taxonomyOpen" @close="taxonomyOpen=false" />
+      <CatalogTaxonomyDialog v-if="taxonomyOpen" @close="taxonomyOpen=false" @products="filterByTaxonomy" />
       <StockRestockDialog v-if="restockingProduct" :key="restockingProduct.id" :product-id="restockingProduct.id"
         @close="restockingProduct=null" @replenished="refresh" />
     </div>

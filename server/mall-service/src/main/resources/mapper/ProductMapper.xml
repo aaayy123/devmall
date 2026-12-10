@@ -184,6 +184,8 @@
         FROM product WHERE shop_id=#{q.shop} AND is_deleted=0
         <if test="q.status != null">AND status=#{q.status}</if>
         <if test="q.keyword != ''">AND LOCATE(#{q.keyword},name)&gt;0</if>
+        <if test="q.category != null">AND category_id=#{q.category}</if>
+        <if test="q.brand != null">AND brand_id=#{q.brand}</if>
     </sql>
     <select id="operationsCount" resultType="_long">
         SELECT COUNT(*) <include refid="operationsScope"/>

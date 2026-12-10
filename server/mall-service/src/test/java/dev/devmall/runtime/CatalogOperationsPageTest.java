@@ -32,10 +32,10 @@ class CatalogOperationsPageTest {
     }
 
     @Test void pageAndTotalUseSameScopedQueryAndReadTransaction(){
-        var query=new ProductMapper.OperationsPageQuery(9,1,"茶 O'Reilly 🍵");
+        var query=new ProductMapper.OperationsPageQuery(9,1,"茶 O'Reilly 🍵",4L,14L);
         when(mapper.operationsCount(query)).thenReturn(40L);
         when(mapper.operationsPage(query,24,24)).thenReturn(List.of(new ProductMapper.Managed("17","茶","4","9",120,1)));
-        var p=service.operationsPage(1,"  茶 O'Reilly 🍵  ",2,24);
+        var p=service.operationsPage(1,"  茶 O'Reilly 🍵  ",4L,14L,2,24);
         assertEquals(40,p.total());assertEquals(2,p.page());assertEquals(24,p.size());assertEquals("17",p.list().getFirst().id());
         var order=inOrder(tx,shop,mapper);
         order.verify(tx).execute(any());order.verify(shop).requiredShop();
@@ -43,25 +43,25 @@ class CatalogOperationsPageTest {
     }
 
     @Test void nonpositiveDefaultsAndEmptyPageDoNotQueryRows(){
-        var page=service.operationsPage(null,"  ",-10,0);
+        var page=service.operationsPage(null,"  ",null,null,-10,0);
         assertEquals(1,page.page());assertEquals(24,page.size());assertEquals(0,page.total());assertTrue(page.list().isEmpty());
-        verify(mapper).operationsCount(new ProductMapper.OperationsPageQuery(9,null,""));
+        verify(mapper).operationsCount(new ProductMapper.OperationsPageQuery(9,null,"",null,null));
         verify(mapper,never()).operationsPage(any(),anyLong(),anyInt());
     }
 
     @Test void capsSizeAndClampsPageBeyondResultSet(){
-        var query=new ProductMapper.OperationsPageQuery(9,2,"");
+        var query=new ProductMapper.OperationsPageQuery(9,2,"",null,null);
         when(mapper.operationsCount(query)).thenReturn(51L);
         when(mapper.operationsPage(query,50,50)).thenReturn(List.of());
-        var page=service.operationsPage(2,null,8,10_000);
+        var page=service.operationsPage(2,null,null,null,8,10_000);
         assertEquals(50,page.size());assertEquals(2,page.page());
         verify(mapper).operationsPage(query,50,50);
     }
 
     @Test void longKeywordInvalidStatusAndExtremeOffsetsRejectBeforeQuerying(){
-        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(3,null,1,24)).code);
-        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(null,"a".repeat(81),1,24)).code);
-        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(null,null,Integer.MAX_VALUE,50)).code);
+        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(3,null,null,null,1,24)).code);
+        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(null,"a".repeat(81),null,null,1,24)).code);
+        assertEquals("INVALID_PAGE",assertThrows(Fault.class,()->service.operationsPage(null,null,null,null,Integer.MAX_VALUE,50)).code);
         verifyNoInteractions(mapper,tx,shop);
     }
 }

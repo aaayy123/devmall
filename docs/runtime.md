@@ -43,7 +43,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 草稿规格初始库存 | GET /operations/products/{id}/draft-inventory；POST /operations/products/{id}/draft-inventory/{sku} | 仅运营和超级管理员，限定有效自营店的未上架商品及其禁售 SKU。首次库存和只追加流水在库存库同事务写入；同主体、键与数量重试返回原结果。库存数量为 1–100,000；不会使商品上架。 |
 | 首次发布商品 | POST /operations/products/{id}/publish | 运营或超管，自营店所有有效草稿规格均已初始化且可售余额大于零。检查库存后，商品库事务复核规格清单、启用规格、上架商品并写只追加流水。重放首次回执不会把已下架商品重新上架。 |
 | 运营商品列表（旧客户端） | GET /operations/products?status= | 仅自营店，可按草稿(0)、已上架(1)、已下架(2)筛选；仍返回最多 100 条的数组。 |
-| 运营商品分页 | GET /operations/products/page?status=&keyword=&page=&size= | 运营/超管；按自营店、状态及名称筛选，返回 `list,total,page,size`。默认 24、最多 50；深分页限制在偏移 5000 内，越界有效页会回到最后一页。分页查询和合计使用一个只读快照。 |
+| 运营商品分页 | GET /operations/products/page?status=&keyword=&categoryId=&brandId=&page=&size= | 运营和超管可按状态、名称、分类或品牌筛选自营商品，停用词条仍可查关联商品。返回 `list,total,page,size`，默认 24 条，最多 50 条。偏移限制为 5000，超过最后一页的有效查询会回到最后一页。 |
 | 运营商品编辑 | GET/PUT /operations/products/{id}/editor | 运营和超管可编辑名称、简介、分类、品牌及规格价格。草稿可修改规格名称和添加规格，合计最多 30 个。新增规格保存后，逐个设置初始库存才能发布。读取用 `afterSku` 加载后续规格，保存提交读取到的商品版本。旧版本返回 409，成功变更写入审计流水。 |
 | 运营库存补货 | GET /operations/products/{id}/inventory，GET/POST /operations/products/{id}/inventory/{sku}/restocks | 运营和超管可为已发布的自营规格补货，每次 1–100,000 件，填写补货原因。库存余额与流水同事务保存，原预留量和已售量保持不变。相同请求可用原幂等键重试。 |
 | 导出补货流水 | GET /operations/products/{id}/inventory/{sku}/restocks/export | 导出所选自营规格最近 500 条记录，包含流水号、操作人、UTC 时间、数量与原因。CSV 中的编号按文本输出，补货原因会做公式转义。 |

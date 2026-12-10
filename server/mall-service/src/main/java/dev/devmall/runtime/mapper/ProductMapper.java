@@ -15,7 +15,7 @@ public interface ProductMapper {
     record AdminShop(String id, String name, String ownerId, int status, long productCount) {}
     record Managed(String id, String name, String category, String shopId, long priceCents, int status) {}
     record DraftSku(long sku,String label) {}
-    record OperationsPageQuery(long shop,Integer status,String keyword) {}
+    record OperationsPageQuery(long shop,Integer status,String keyword,Long category,Long brand) {}
 
     List<Row> legacyFeed(@Param("keyword") String keyword, @Param("shop") Long shop);
     List<Row> variants(@Param("product") long product, @Param("shop") Long shop);

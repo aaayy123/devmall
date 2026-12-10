@@ -95,9 +95,10 @@ public class CatalogController {
     @GetMapping("/operations/products/page") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
     public CatalogService.OperationsPage operationsPage(@AuthenticationPrincipal Jwt jwt,
         @RequestParam(required=false) Integer status,@RequestParam(required=false) String keyword,
+        @RequestParam(required=false) String categoryId,@RequestParam(required=false) String brandId,
         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="24") int size){
         limits.hit("operations-product-page",jwt.getSubject(),90,60);
-        return catalog.operationsPage(status,keyword,page,size);
+        return catalog.operationsPage(status,keyword,categoryId==null?null:Ids.read(categoryId),brandId==null?null:Ids.read(brandId),page,size);
     }
     @PatchMapping("/operations/products/{id}/visibility") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
     public ResponseEntity<Void> operateVisibility(@PathVariable String id,@Valid @RequestBody Visibility in){

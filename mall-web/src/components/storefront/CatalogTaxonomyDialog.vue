@@ -36,7 +36,10 @@ interface Revision {
   createdAt: number
 }
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  products: [filter: { kind: 'category' | 'brand'; id: string; name: string }]
+}>()
 const base = '/operations/taxonomy'
 const abort = new AbortController()
 const kind = ref<'categories' | 'brands'>('categories')
@@ -276,6 +279,9 @@ onUnmounted(() => abort.abort())
           <div v-if="!isCategory || row.parentId" class="taxonomy-item-actions">
             <ElButton size="small" :disabled="loading" @click="edit(row)">编辑</ElButton>
             <ElButton size="small" :disabled="loading" @click="viewHistory(row)">修改记录</ElButton>
+            <ElButton size="small" :disabled="loading" @click="emit('products', {
+              kind: isCategory ? 'category' : 'brand', id: row.id, name: row.name,
+            })">查看关联商品</ElButton>
           </div>
         </li>
       </ul>
