@@ -42,7 +42,7 @@
             AND p.status=1 AND p.is_deleted=0 FOR SHARE
     </select>
     <select id="activeBrand" resultType="long">
-        SELECT id FROM brand WHERE id=#{brand} AND is_deleted=0 FOR SHARE
+        SELECT id FROM brand WHERE id=#{brand} AND status=1 AND is_deleted=0 FOR SHARE
     </select>
     <select id="countVariants" resultType="_long">
         SELECT COUNT(*) <include refid="scopedVariants"/>

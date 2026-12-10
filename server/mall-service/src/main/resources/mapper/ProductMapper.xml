@@ -97,7 +97,7 @@
         <if test="q.keyword != ''">
             AND (LOCATE(#{q.keyword},p.name)&gt;0 OR LOCATE(#{q.keyword},p.summary)&gt;0 OR LOCATE(#{q.keyword},h.name)&gt;0
                  OR EXISTS (SELECT 1 FROM category c WHERE c.id=p.category_id AND c.is_deleted=0 AND c.status=1 AND LOCATE(#{q.keyword},c.name)&gt;0)
-                 OR EXISTS (SELECT 1 FROM brand b WHERE b.id=p.brand_id AND b.is_deleted=0 AND LOCATE(#{q.keyword},b.name)&gt;0))
+                 OR EXISTS (SELECT 1 FROM brand b WHERE b.id=p.brand_id AND b.status=1 AND b.is_deleted=0 AND LOCATE(#{q.keyword},b.name)&gt;0))
         </if>
         <if test="q.category != null">AND p.category_id=#{q.category}</if>
         <if test="q.requestedShop != null">AND p.shop_id=#{q.requestedShop}</if>
@@ -133,7 +133,7 @@
     </select>
 
     <select id="brands" resultMap="Brand">
-        SELECT id,name FROM brand WHERE is_deleted=0 ORDER BY name,id LIMIT 100
+        SELECT id,name FROM brand WHERE status=1 AND is_deleted=0 ORDER BY name,id LIMIT 100
     </select>
 
     <select id="banners" resultMap="Banner">

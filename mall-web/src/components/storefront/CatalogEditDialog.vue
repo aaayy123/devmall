@@ -82,7 +82,7 @@ async function loadEditor() {
   try {
     const [detail, catalog] = await Promise.all([
       http.get<Editor>(endpoint, { signal: abort.signal }),
-      http.get<{ categories: Category[]; brands: Brand[] }>('/catalog', { signal: abort.signal }),
+      http.get<{ categories: Category[]; brands: Brand[] }>('/operations/taxonomy/options', { signal: abort.signal }),
     ])
     editor.value = detail.data
     brand.value = detail.data.brandId ?? ''
@@ -172,14 +172,14 @@ onUnmounted(() => abort.abort())
       <el-form-item label="商品简介"><el-input v-model="editor.summary" aria-label="编辑商品简介" maxlength="255" /></el-form-item>
       <el-form-item label="二级分类">
         <el-select v-model="editor.categoryId" aria-label="编辑商品分类" filterable>
-          <el-option v-if="!categoryOptions.some(c => c.id === editor?.categoryId)" :value="editor.categoryId" label="当前分类" />
+          <el-option v-if="!categoryOptions.some(c => c.id === editor?.categoryId)" :value="editor.categoryId" label="当前分类（不可改选）" />
           <el-option v-for="c in categoryOptions" :key="c.id" :value="c.id" :label="c.label" />
         </el-select>
       </el-form-item>
       <el-form-item label="品牌">
         <el-select v-model="brand" aria-label="编辑商品品牌" filterable>
           <el-option value="" label="无品牌" />
-          <el-option v-if="brand && !brands.some(b => b.id === brand)" :value="brand" label="当前品牌" />
+          <el-option v-if="brand && !brands.some(b => b.id === brand)" :value="brand" label="当前品牌（不可改选）" />
           <el-option v-for="b in brands" :key="b.id" :value="b.id" :label="b.name" />
         </el-select>
       </el-form-item>

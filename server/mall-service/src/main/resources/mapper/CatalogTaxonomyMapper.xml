@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.CatalogTaxonomyMapper">
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.CatalogTaxonomyMapper$Row">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="parent_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="string"/>
+            <arg column="sort_no" javaType="_long"/>
+            <arg column="status" javaType="_boolean"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <sql id="selectItem">
+        <choose>
+            <when test="kind.name() == 'CATEGORY'">
+                SELECT t.id,t.parent_id,t.name,t.sort_no,t.status,t.version FROM category t
+                LEFT JOIN category p ON p.id=t.parent_id AND p.parent_id IS NULL AND p.is_deleted=0
+                WHERE t.is_deleted=0 AND (t.parent_id IS NULL OR p.id IS NOT NULL)
+            </when>
+            <otherwise>
+                SELECT t.id,NULL AS parent_id,t.name,0 AS sort_no,t.status,t.version FROM brand t WHERE t.is_deleted=0
+            </otherwise>
+        </choose>
+    </sql>
+    <select id="page" resultMap="Row">
+        <include refid="selectItem"/> AND t.id&gt;#{after}
+        <if test="keyword != ''">AND LOCATE(#{keyword},t.name)&gt;0</if>
+        ORDER BY t.id LIMIT #{limit}
+    </select>
+    <select id="options" resultMap="Row">
+        <include refid="selectItem"/> AND t.status=1
+        <choose>
+            <when test="kind.name() == 'CATEGORY'">
+                AND (t.parent_id IS NULL OR p.status=1) ORDER BY t.sort_no,t.id
+            </when>
+            <otherwise>ORDER BY t.name,t.id</otherwise>
+        </choose>
+    </select>
+    <select id="lockStore" resultType="long">
+        SELECT shop_id FROM storefront_config WHERE slot=1 AND shop_id=#{shop} FOR UPDATE
+    </select>
+    <select id="activeRoot" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM category WHERE id=#{parent} AND parent_id IS NULL AND status=1 AND is_deleted=0)
+    </select>
+    <select id="lockItem" resultMap="Row">
+        <include refid="selectItem"/> AND t.id=#{id} FOR UPDATE OF t
+    </select>
+    <select id="duplicate" resultType="boolean">
+        SELECT EXISTS (
+        <choose>
+            <when test="kind.name() == 'CATEGORY'">
+                SELECT 1 FROM category WHERE is_deleted=0 AND parent_id=#{row.parent}
+            </when>
+            <otherwise>SELECT 1 FROM brand WHERE 1=1</otherwise>
+        </choose>
+        AND name=#{row.name} AND id&lt;&gt;#{row.id})
+    </select>
+    <insert id="create">
+        <choose>
+            <when test="kind.name() == 'CATEGORY'">
+                INSERT INTO category (id,parent_id,name,sort_no,status) VALUES (#{row.id},#{row.parent},#{row.name},#{row.sortNo},1)
+            </when>
+            <otherwise>INSERT INTO brand (id,name) VALUES (#{row.id},#{row.name})</otherwise>
+        </choose>
+    </insert>
+    <update id="update">
+        <choose>
+            <when test="kind.name() == 'CATEGORY'">
+                UPDATE category SET name=#{row.name},sort_no=#{row.sortNo},status=#{row.active},version=#{row.version}
+            </when>
+            <otherwise>UPDATE brand SET name=#{row.name},status=#{row.active},version=#{row.version}</otherwise>
+        </choose>
+        WHERE id=#{row.id} AND version=#{priorVersion} AND is_deleted=0
+    </update>
+    <insert id="record">
+        INSERT INTO catalog_taxonomy_audit (kind,taxon_id,version,shop_id,actor_id,parent_id,name,sort_no,status)
+        VALUES (#{kind},#{row.id},#{row.version},#{shop},#{actor},#{row.parent,jdbcType=BIGINT},#{row.name},#{row.sortNo},#{row.active})
+    </insert>
+</mapper>

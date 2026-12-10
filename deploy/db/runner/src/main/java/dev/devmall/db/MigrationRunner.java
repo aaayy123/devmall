@@ -13,7 +13,7 @@ import java.util.Set;
 /** Stage 2 runner. Spring services will use the same locations under their own credentials. */
 public final class MigrationRunner {
     private static final Set<String> ITERATION_AUDITS = Set.of(
-        "catalog_draft_command", "stock_initialization", "catalog_publication", "catalog_edit",
+        "catalog_draft_command", "stock_initialization", "catalog_publication", "catalog_edit", "catalog_taxonomy_audit",
         "stock_restock", "stock_adjustment", "order_shipment");
     private static String env(String key, String fallback) {
         return System.getenv().getOrDefault(key, fallback);

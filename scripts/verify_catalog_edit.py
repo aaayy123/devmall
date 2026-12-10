@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from refinement_fixtures import Client, idem
+from verify_catalog_taxonomy import run as verify_taxonomy
 
 
 def edit_body(view, **changes):
@@ -133,3 +134,4 @@ for order in (old_order, new_order, extra_order):
     assert buyer.call("/orders/" + order["id"] + "/cancel", "POST")["status"] == 60
 buyer.call("/addresses/" + address["id"], "DELETE", status=204)
 print("PASS live repricing and minimum sale price, published spec identity and historical order snapshots")
+verify_taxonomy(guest, operator, buyer, support)

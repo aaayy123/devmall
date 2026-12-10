@@ -21,6 +21,7 @@ import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
+import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
 import StockRestockDialog from '@/components/storefront/StockRestockDialog.vue'
 import OrderShipmentDialog from '@/components/storefront/OrderShipmentDialog.vue'
 const props=defineProps<{mode:'operator'|'support'}>()
@@ -61,6 +62,7 @@ const busy=ref(false)
 const catalogLoading=ref(false)
 const fetchingDraft=ref(false)
 const draftOpen=ref(false)
+const taxonomyOpen=ref(false)
 const inventoryProduct=ref<Product|null>(null)
 const editingProduct=ref<Product|null>(null)
 const restockingProduct=ref<Product|null>(null)
@@ -179,11 +181,13 @@ function publishDraft(row:Product){
 }
 async function openProductDraft(){
   draftOpen.value=true
-  if(categories.value.length||catalogLoading.value)return
+  if(catalogLoading.value || draftAttempt.value)return
   catalogLoading.value=true
   draftError.value=''
-  try{categories.value=(await http.get<{categories:Category[]}>('/catalog')).data.categories}
-  catch(e:unknown){draftError.value=errorText(e)}
+  try{
+    categories.value=(await http.get<{categories:Category[]}>('/operations/taxonomy/options')).data.categories
+    if(!leafCategories.value.some(c=>c.id===productDraft.value.categoryId))productDraft.value.categoryId=''
+  }catch(e:unknown){categories.value=[];draftError.value=errorText(e)}
   finally{catalogLoading.value=false}
 }
 async function saveProductDraft(){
@@ -247,6 +251,7 @@ function exit(){
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
+        <el-button @click="taxonomyOpen=true">分类与品牌</el-button>
         <el-select v-model="productStatus" aria-label="商品状态" class="staff-filter" @change="applyProductFilters">
           <el-option label="全部状态" value="all" /><el-option label="草稿" :value="0" />
           <el-option label="已上架" :value="1" /><el-option label="已下架" :value="2" />
@@ -309,6 +314,7 @@ function exit(){
       <DraftInventoryDialog v-if="inventoryProduct" :product="inventoryProduct" @close="inventoryProduct=null" />
       <CatalogEditDialog v-if="editingProduct" :key="editingProduct.id" :product-id="editingProduct.id"
         @close="editingProduct=null" @saved="productSaved" />
+      <CatalogTaxonomyDialog v-if="taxonomyOpen" @close="taxonomyOpen=false" />
       <StockRestockDialog v-if="restockingProduct" :key="restockingProduct.id" :product-id="restockingProduct.id"
         @close="restockingProduct=null" @replenished="refresh" />
     </div>
