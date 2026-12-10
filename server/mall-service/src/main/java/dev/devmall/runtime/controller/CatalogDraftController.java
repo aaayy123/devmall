@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/operations/products")
 public class CatalogDraftController {
-    public record DraftRequest(@NotBlank @Size(max=19) String categoryId,@NotBlank @Size(max=128) String name,
+    public record DraftRequest(@NotBlank @Size(max=19) String categoryId,@Size(max=19) String brandId,
+                               @NotBlank @Size(max=128) String name,
                                @NotNull @Size(max=255) String summary,@NotBlank @Size(max=128) String spec,
                                @NotNull @Min(1) @Max(CatalogDraftService.MAX_CENTS) Long saleCents,
                                @NotNull @Min(1) @Max(CatalogDraftService.MAX_CENTS) Long listCents) {}
@@ -34,6 +35,6 @@ public class CatalogDraftController {
         limits.hit("catalog-draft-ip",request.getRemoteAddr(),60,60);
         limits.hit("catalog-draft-actor",jwt.getSubject(),30,60);
         return drafts.create(Ids.user(jwt),key,nonce,new CatalogDraftService.DraftInput(Ids.read(in.categoryId()),
-            in.name(),in.summary(),in.spec(),in.saleCents(),in.listCents()));
+            in.brandId()==null?null:Ids.read(in.brandId()),in.name(),in.summary(),in.spec(),in.saleCents(),in.listCents()));
     }
 }

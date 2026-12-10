@@ -76,11 +76,15 @@ def run(guest, operator, buyer, support):
     drafts = products + "/drafts"
     seed = {"categoryId": category["id"], "name": marker + " 商品", "summary": "分类品牌测试", "spec": "标准",
             "saleCents": 900, "listCents": 1000}
-    product = operator.call(drafts, "POST", seed, headers=idem())
+    creation = idem()
+    branded = seed | {"brandId": brand["id"]}
+    product = operator.call(drafts, "POST", branded, headers=creation)
     pid, sku = product["productId"], product["skuId"]
     root = f"{products}/{pid}"
     editor = root + "/editor"
-    operator.call(editor, "PUT", edit_fields(operator.call(editor), brandId=brand["id"]))
+    assert operator.call(editor)["brandId"] == brand["id"]
+    mismatch = operator.call(drafts, "POST", seed, headers=creation, status=409)
+    assert mismatch["code"] == "DRAFT_REQUEST_CONFLICT"
     operator.call(root + "/draft-inventory/" + sku, "POST", {"quantity": 2}, headers=idem())
     operator.call(root + "/publish", "POST", headers=idem())
     address = buyer.call("/addresses", "POST", {"recipient": "词条验证", "phone": "15500000131", "address": "验证路十三号"})
@@ -88,6 +92,7 @@ def run(guest, operator, buyer, support):
                                           "removeFromCart": False}, headers=idem())
     category = change_active(operator, categories, category, False)
     brand = change_active(operator, brands, brand, False)
+    assert operator.call(drafts, "POST", branded, headers=creation) == product
     for data in (operator.call(options), guest.call("/catalog")):
         assert category["id"] not in {value["id"] for value in data["categories"]}
         assert brand["id"] not in {value["id"] for value in data["brands"]}
@@ -99,8 +104,11 @@ def run(guest, operator, buyer, support):
     assert historical["items"][0]["name"] == seed["name"] and historical["totalCents"] == 900
     error = operator.call(drafts, "POST", seed | {"name": marker + " 新草稿"}, headers=idem(), status=400)
     assert error["code"] == "INVALID_DRAFT_CATEGORY"
-    other = operator.call(drafts, "POST", seed | {"categoryId": original_category["id"], "name": marker + " 隔离"},
-                          headers=idem())
+    other_draft = seed | {"categoryId": original_category["id"], "name": marker + " 隔离"}
+    retry = idem()
+    unavailable = operator.call(drafts, "POST", other_draft | {"brandId": brand["id"]}, headers=retry, status=400)
+    assert unavailable["code"] == "INVALID_DRAFT_CLASSIFICATION"
+    other = operator.call(drafts, "POST", other_draft | {"brandId": None}, headers=retry)
     other_editor = f"{products}/{other['productId']}/editor"
     other_view = operator.call(other_editor)
     for restriction, body in (("INVALID_CATALOG_CATEGORY", {"categoryId": category["id"]}),
@@ -126,6 +134,7 @@ def run(guest, operator, buyer, support):
     buyer.call(f"/orders/{order['id']}/cancel", "POST")
     buyer.call("/addresses/" + address["id"], "DELETE", status=204)
     print("PASS disabled taxonomy preserves products and orders, blocks reassignment, and can reopen")
+    print("PASS draft brand creation, stored replay after deactivation, and unbranded compatibility")
     print("PASS scoped taxonomy history preserves names, status, actor, timestamps and revision order")
 
 

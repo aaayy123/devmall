@@ -102,6 +102,7 @@ const messages: Record<string, string> = {
   INVALID_ID: '请输入有效编号。',
   INVALID_REQUEST_META: '请求已过期或无效，请重试。',
   INVALID_DRAFT_CATEGORY: '请选择仍启用的二级分类。',
+  INVALID_DRAFT_CLASSIFICATION: '分类或品牌已不可用，请刷新选项后重试。',
   DRAFT_REQUEST_CONFLICT: '本次提交和已接收的请求冲突，请先刷新商品列表确认。',
   INITIAL_STOCK_CONFLICT: '该规格已有初始库存，或本次请求和先前的提交冲突。请刷新并确认。',
   DRAFT_STOCK_REQUIRED: '请先为每个规格设置初始库存，再发布商品。',

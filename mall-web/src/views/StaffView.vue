@@ -41,7 +41,8 @@ const current=computed(()=>selectedOrderId.value?(foundOrder.value?[foundOrder.v
 interface Product {id:string; name:string; priceCents:number; status:number}
 interface ProductPage {list:Product[];total:number;page:number;size:number}
 interface Category {id:string; parentId:string|null; label:string}
-interface ProductDraft {categoryId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
+interface Brand {id:string; name:string}
+interface ProductDraft {categoryId:string;brandId:string;name:string;summary:string;spec:string;saleCents:number|undefined;listCents:number|undefined}
 interface Thread {id:string;name:string;messages:{id:string;text:string;sender:string}[]}
 const products=ref<Product[]>([])
 const productStatus=ref<'all'|0|1|2>('all')
@@ -71,9 +72,10 @@ const publishKeys=ref<Record<string,string>>({})
 const draftError=ref('')
 const draftNotice=ref('')
 const categories=ref<Category[]>([])
-const initialDraft=():ProductDraft=>({categoryId:'',name:'',summary:'',spec:'',saleCents:undefined,listCents:undefined})
+const brands=ref<Brand[]>([])
+const initialDraft=():ProductDraft=>({categoryId:'',brandId:'',name:'',summary:'',spec:'',saleCents:undefined,listCents:undefined})
 const productDraft=ref(initialDraft())
-const draftAttempt=ref<{key:string;body:ProductDraft}|null>(null)
+const draftAttempt=ref<{key:string;body:Omit<ProductDraft,'brandId'>&{brandId:string|null}}|null>(null)
 const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).map(c=>[c.id,c.label])))
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
@@ -185,22 +187,25 @@ async function openProductDraft(){
   catalogLoading.value=true
   draftError.value=''
   try{
-    categories.value=(await http.get<{categories:Category[]}>('/operations/taxonomy/options')).data.categories
+    const {data}=await http.get<{categories:Category[];brands:Brand[]}>('/operations/taxonomy/options')
+    categories.value=data.categories
+    brands.value=data.brands
     if(!leafCategories.value.some(c=>c.id===productDraft.value.categoryId))productDraft.value.categoryId=''
-  }catch(e:unknown){categories.value=[];draftError.value=errorText(e)}
+    if(!brands.value.some(b=>b.id===productDraft.value.brandId))productDraft.value.brandId=''
+  }catch(e:unknown){categories.value=[];brands.value=[];draftError.value=errorText(e)}
   finally{catalogLoading.value=false}
 }
 async function saveProductDraft(){
   if(fetchingDraft.value)return
   draftError.value=''
   if(!draftAttempt.value){
-    const {name,spec,categoryId,summary,saleCents,listCents}=productDraft.value
+    const {name,spec,categoryId,brandId,summary,saleCents,listCents}=productDraft.value
     if(!name.trim()||!spec.trim()||!categoryId||saleCents===undefined||listCents===undefined
       ||!Number.isSafeInteger(saleCents)||!Number.isSafeInteger(listCents)||saleCents<1||listCents<saleCents||listCents>100_000_000){
       draftError.value='请填齐商品和规格，售价至少 1 分，划线价不低于售价。'
       return
     }
-    draftAttempt.value={key:crypto.randomUUID(),body:{name,spec,categoryId,summary,saleCents,listCents}}
+    draftAttempt.value={key:crypto.randomUUID(),body:{name,spec,categoryId,brandId:brandId||null,summary,saleCents,listCents}}
   }
   const {key,body}=draftAttempt.value
   fetchingDraft.value=true
@@ -297,7 +302,12 @@ function exit(){
             <el-select v-model="productDraft.categoryId" aria-label="二级分类" :loading="catalogLoading" placeholder="请选择二级分类">
               <el-option v-for="c in leafCategories" :key="c.id" :value="c.id" :label="`${parentNames.get(c.parentId??'')} / ${c.label}`" />
             </el-select>
-            <el-button v-if="!categories.length&&!catalogLoading" link @click="openProductDraft">重试加载分类</el-button>
+          </el-form-item>
+          <el-form-item label="品牌">
+            <el-select v-model="productDraft.brandId" aria-label="商品品牌" :loading="catalogLoading" filterable>
+              <el-option label="无品牌" value="" />
+              <el-option v-for="brand in brands" :key="brand.id" :value="brand.id" :label="brand.name" />
+            </el-select>
           </el-form-item>
           <el-form-item label="商品简介"><el-input v-model="productDraft.summary" aria-label="商品简介" maxlength="255" /></el-form-item>
           <el-form-item label="首个规格"><el-input v-model="productDraft.spec" aria-label="首个规格" maxlength="128" /></el-form-item>
@@ -305,6 +315,7 @@ function exit(){
           <el-form-item label="划线价（分）"><el-input-number v-model="productDraft.listCents" aria-label="划线价（分）" :min="1" :max="100_000_000" :precision="0" /></el-form-item>
         </el-form>
         <template #footer>
+          <el-button :disabled="fetchingDraft||catalogLoading||!!draftAttempt" link @click="openProductDraft">刷新分类与品牌</el-button>
           <el-button :disabled="fetchingDraft" @click="draftOpen=false">关闭</el-button>
           <el-button type="primary" :loading="fetchingDraft" :disabled="(!leafCategories.length&&!draftAttempt)||catalogLoading" @click="saveProductDraft">
             {{ draftAttempt&&!fetchingDraft?'重试保存':'保存草稿' }}

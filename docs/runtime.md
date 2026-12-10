@@ -49,7 +49,7 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 导出补货流水 | GET /operations/products/{id}/inventory/{sku}/restocks/export | 导出所选自营规格最近 500 条记录，包含流水号、操作人、UTC 时间、数量与原因。CSV 中的编号按文本输出，补货原因会做公式转义。 |
 | 运营盘点调整 | GET/POST /operations/products/{id}/inventory/{sku}/adjustments | 按所选规格查询流水或提交盘点差异。`quantity` 为非零整数，绝对值最多 100,000，`availableBefore` 为页面读到的可售量。库存变化时返回冲突，刷新后核对差异再提交。沿用补货接口的幂等请求头。 |
 | 导出盘点流水 | GET /operations/products/{id}/inventory/{sku}/adjustments/export | 导出所选自营规格最近 500 条盘点记录，包括盘点差异、调整前后可售量、原因、操作人及 UTC 时间。 |
-| 运营分类与品牌 | GET /operations/taxonomy/options，GET/POST /operations/taxonomy/{kind}，PUT /operations/taxonomy/{kind}/{id} | `kind` 为 `categories` 或 `brands`。运营和超管可按名称分页查看、新增、改名和启停。新增二级分类需要启用的一级分类，更新需要当前版本。 |
+| 运营分类与品牌 | GET /operations/taxonomy/options，GET/POST /operations/taxonomy/{kind}，PUT /operations/taxonomy/{kind}/{id} | `kind` 为 `categories` 或 `brands`。运营和超管可按名称分页查看、新增、改名和启停。新增二级分类需要启用的一级分类，更新需要当前版本。草稿接口接受启用品牌的可选 `brandId`。 |
 | 分类与品牌修改记录 | GET /operations/taxonomy/{kind}/{id}/history | 按版本倒序查看修改后的名称、状态、展示顺序、操作人和时间，可用 `before` 读取更早记录。 |
 | 购物车 | GET /cart、POST/PUT/DELETE /cart/items/{sku} | user_id+sku_id，限制每 SKU 1–99 |
 | 订单 | GET/POST /orders、GET /orders/{id}、POST /orders/{id}/{pay,cancel,receive} | 定位表和桶内均按当前 user_id；收件地址归属；服务器按 SKU 重算 |

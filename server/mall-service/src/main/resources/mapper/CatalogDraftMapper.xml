@@ -20,12 +20,14 @@
     </insert>
 
     <insert id="insertProduct">
-        INSERT INTO product (id,shop_id,category_id,name,summary,display_price,status)
-        SELECT #{c.product},h.id,c.id,#{f.name},#{f.summary},#{f.saleCents},0
+        INSERT INTO product (id,shop_id,category_id,brand_id,name,summary,display_price,status)
+        SELECT #{c.product},h.id,c.id,b.id,#{f.name},#{f.summary},#{f.saleCents},0
         FROM storefront_config s JOIN shop h ON h.id=s.shop_id
         JOIN category c ON c.id=#{f.category} JOIN category p ON p.id=c.parent_id
+        LEFT JOIN brand b ON b.id=#{f.brand,jdbcType=BIGINT} AND b.status=1 AND b.is_deleted=0
         WHERE s.slot=1 AND h.id=#{c.shop} AND h.status=1 AND h.is_deleted=0
         AND c.status=1 AND c.is_deleted=0 AND p.parent_id IS NULL AND p.status=1 AND p.is_deleted=0
+        AND (#{f.brand,jdbcType=BIGINT} IS NULL OR b.id IS NOT NULL)
     </insert>
 
     <insert id="insertSku">

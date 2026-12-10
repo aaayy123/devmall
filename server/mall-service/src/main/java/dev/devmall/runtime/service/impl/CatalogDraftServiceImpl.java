@@ -27,12 +27,14 @@ public class CatalogDraftServiceImpl implements CatalogDraftService {
 
     @Override
     public DraftCreated create(long actor,String key,String nonce,DraftInput in) {
-        if(in.category()<=0) throw Fault.bad("INVALID_INPUT");
+        if(in.category()<=0 || (in.brand()!=null && in.brand()<=0)) throw Fault.bad("INVALID_INPUT");
         CatalogInput.validatePrices(in.saleCents(),in.listCents());
-        var fields=new CatalogDraftMapper.Fields(in.category(),CatalogInput.text(in.name(),128,false),CatalogInput.text(in.summary(),255,true),
-                                                 CatalogInput.text(in.spec(),128,false),in.saleCents(),in.listCents());
-        byte[] hash=Secrets.digest(String.join("\u001f",Long.toString(fields.category()),fields.name(),fields.summary(),
-            fields.spec(),Long.toString(fields.saleCents()),Long.toString(fields.listCents())));
+        var fields=new CatalogDraftMapper.Fields(in.category(),in.brand(),CatalogInput.text(in.name(),128,false),
+            CatalogInput.text(in.summary(),255,true),CatalogInput.text(in.spec(),128,false),in.saleCents(),in.listCents());
+        String payload=String.join("\u001f",Long.toString(fields.category()),fields.name(),fields.summary(),
+            fields.spec(),Long.toString(fields.saleCents()),Long.toString(fields.listCents()));
+        // Unbranded requests keep the same digest as commands stored by older versions.
+        byte[] hash=Secrets.digest(fields.brand()==null?payload:payload+"\u001f"+fields.brand());
         long shop=policy.requiredShop();
         try {
             return Objects.requireNonNull(transactions.execute(status->{
@@ -41,7 +43,9 @@ public class CatalogDraftServiceImpl implements CatalogDraftService {
                 var command=new CatalogDraftMapper.Command(shop,actor,key,Secrets.digest(nonce),hash,ids.next(),ids.next());
                 try { if(mapper.claim(command)!=1) throw Fault.unavailable(); }
                 catch(DuplicateKeyException ex) { throw new CommandAlreadyClaimed(ex); }
-                if(mapper.insertProduct(command,fields)!=1) throw Fault.bad("INVALID_DRAFT_CATEGORY");
+                if(mapper.insertProduct(command,fields)!=1) {
+                    throw Fault.bad(fields.brand()==null?"INVALID_DRAFT_CATEGORY":"INVALID_DRAFT_CLASSIFICATION");
+                }
                 if(mapper.insertSku(command,fields)!=1) throw Fault.unavailable();
                 return new DraftCreated(Long.toString(command.product()),Long.toString(command.sku()));
             }));

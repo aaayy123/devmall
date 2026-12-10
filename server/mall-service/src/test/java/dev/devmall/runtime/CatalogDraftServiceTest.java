@@ -2,6 +2,7 @@ package dev.devmall.runtime;
 
 import dev.devmall.runtime.common.Fault;
 import dev.devmall.runtime.common.Ids;
+import dev.devmall.runtime.common.Secrets;
 import dev.devmall.runtime.mapper.CatalogDraftMapper;
 import dev.devmall.runtime.service.CatalogDraftService.DraftInput;
 import dev.devmall.runtime.service.StorePolicy;
@@ -26,7 +27,7 @@ class CatalogDraftServiceTest {
     private final StorePolicy policy=mock(StorePolicy.class);
     private final Ids ids=mock(Ids.class);
     private final CatalogDraftServiceImpl service=new CatalogDraftServiceImpl(mapper,tx,policy,ids);
-    private final DraftInput input=new DraftInput(5,"  咖啡 ☕  ","","原味",100,150);
+    private final DraftInput input=new DraftInput(5,null,"  咖啡 ☕  ","","原味",100,150);
 
     @BeforeEach void storage(){
         when(tx.execute(any())).thenAnswer(invocation->invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(new SimpleTransactionStatus()));
@@ -52,9 +53,9 @@ class CatalogDraftServiceTest {
     }
 
     @Test void validatesMoneyAndWhitespaceBeforePersistence(){
-        for(var bad:new DraftInput[]{new DraftInput(5,"x","","x",0,150),new DraftInput(5,"x","","x",151,150),
-            new DraftInput(5,"x","","x",1,Long.MAX_VALUE),new DraftInput(5,"\u00a0\u200b","","x",1,1),
-            new DraftInput(5,"a\nb","","x",1,1),new DraftInput(5,"a".repeat(129),"","x",1,1)}){
+        for(var bad:new DraftInput[]{new DraftInput(5,null,"x","","x",0,150),new DraftInput(5,null,"x","","x",151,150),
+            new DraftInput(5,null,"x","","x",1,Long.MAX_VALUE),new DraftInput(5,null,"\u00a0\u200b","","x",1,1),
+            new DraftInput(5,null,"a\nb","","x",1,1),new DraftInput(5,null,"a".repeat(129),"","x",1,1)}){
             assertEquals("INVALID_INPUT",assertThrows(Fault.class,()->service.create(21,"key","nonce",bad)).code);
         }
         verifyNoInteractions(mapper);
@@ -70,9 +71,14 @@ class CatalogDraftServiceTest {
         service.create(21,"key","nonce",input);
         var command=ArgumentCaptor.forClass(CatalogDraftMapper.Command.class);
         verify(mapper).claim(command.capture());
+        var oldHash=Secrets.digest(String.join("\u001f","5","咖啡 ☕","","原味","100","150"));
+        assertArrayEquals(oldHash,command.getValue().hash());
         when(mapper.recorded(31,21,"key")).thenReturn(Optional.of(new CatalogDraftMapper.Recorded("90","91",command.getValue().hash())));
-        assertEquals("90",service.create(21,"key","fresh",new DraftInput(5,"咖啡 ☕","","原味",100,150)).productId());
-        assertEquals("DRAFT_REQUEST_CONFLICT",assertThrows(Fault.class,()->service.create(21,"key","fresh",new DraftInput(5,"咖啡 ☕","","原味",101,150))).code);
+        assertEquals("90",service.create(21,"key","fresh",new DraftInput(5,null,"咖啡 ☕","","原味",100,150)).productId());
+        assertEquals("DRAFT_REQUEST_CONFLICT",assertThrows(Fault.class,()->service.create(21,"key","fresh",
+            new DraftInput(5,null,"咖啡 ☕","","原味",101,150))).code);
+        assertEquals("DRAFT_REQUEST_CONFLICT",assertThrows(Fault.class,()->service.create(21,"key","fresh",
+            new DraftInput(5,7L,"咖啡 ☕","","原味",100,150))).code);
         verify(mapper,times(1)).claim(any());verify(mapper,times(1)).insertProduct(any(),any());
     }
 
