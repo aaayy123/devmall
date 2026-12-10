@@ -22,6 +22,7 @@ public interface OrderService {
     View owned(long user,long order);
     OrderHistory history(long user,long order);
     Page page(String scope,long viewer,Long cursor,int limit,Integer status);
+    View staffOrder(long order);
     long count();
     Map<String,Long> countsByShop(List<String> shops);
     View ship(long merchant,long order);

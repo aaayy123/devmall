@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElPagination, ElPopconfirm, ElSelect, ElTag } from 'element-plus'
@@ -16,7 +16,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/tag/style/css'
 import { errorText, http } from '@/api/http'
 import { priceLabel } from '@/data/storefront'
-import { useDemoCommerce } from '@/stores/demoCommerce'
+import { orderLabel, useDemoCommerce, type OrderResponse } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
@@ -28,8 +28,15 @@ const router=useRouter()
 const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
-const current=computed(()=>isOps.value?commerce.operationOrders:commerce.supportOrders)
 const tab=ref<'products'|'chat'|'orders'>(isOps.value?'products':'chat')
+const orderNumber=ref('')
+const selectedOrderId=ref('')
+const foundOrder=ref<{id:string; status:number; statusLabel:string; total:number}>()
+const orderSearchError=ref('')
+const searchingOrder=ref(false)
+let orderSearchRequest=0
+const current=computed(()=>selectedOrderId.value?(foundOrder.value?[foundOrder.value]:[])
+  :isOps.value?commerce.operationOrders:commerce.supportOrders)
 interface Product {id:string; name:string; priceCents:number; status:number}
 interface ProductPage {list:Product[];total:number;page:number;size:number}
 interface Category {id:string; parentId:string|null; label:string}
@@ -69,10 +76,47 @@ const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).m
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
 function setTab(next:'products'|'chat'|'orders'){tab.value=next;void refresh()}
+async function lookupOrder(id:string){
+  const request=++orderSearchRequest
+  searchingOrder.value=true
+  foundOrder.value=undefined
+  orderSearchError.value=''
+  try {
+    const prefix=isOps.value?'/operations/orders/':'/support/orders/'
+    const {data}=await http.get<OrderResponse>(prefix+encodeURIComponent(id))
+    if(request===orderSearchRequest) foundOrder.value={id:data.id,status:data.status,
+      statusLabel:orderLabel(data.status,data.phase),total:data.totalCents/100}
+  }catch(e:unknown){
+    if(request===orderSearchRequest) orderSearchError.value=errorText(e)
+  }finally{
+    if(request===orderSearchRequest) searchingOrder.value=false
+  }
+}
+function submitOrderSearch(){
+  const id=orderNumber.value.trim()
+  if(!/^[1-9][0-9]{0,18}$/.test(id)){
+    orderSearchError.value='请输入完整订单号。'
+    return
+  }
+  selectedOrderId.value=id
+  void lookupOrder(id)
+}
+function resetOrderSearch(){
+  orderSearchRequest++
+  orderNumber.value=''
+  selectedOrderId.value=''
+  foundOrder.value=undefined
+  orderSearchError.value=''
+  searchingOrder.value=false
+}
+watch(()=>session.account?.id,resetOrderSearch)
 async function refresh(){
   error.value=''
   try{
-    if(tab.value==='orders') await commerce.filterOrders(props.mode)
+    if(tab.value==='orders'){
+      if(selectedOrderId.value) await lookupOrder(selectedOrderId.value)
+      else await commerce.filterOrders(props.mode)
+    }
     if(tab.value==='products') {
       const request=++productFetch, status=productStatus.value
       loadingProducts.value=true
@@ -199,7 +243,7 @@ function exit(){
       <button class="demo-btn" @click="setTab('orders')">订单查询</button>
       <button class="demo-btn" @click="refresh">刷新</button>
     </div>
-    <p v-if="error||commerce.error" role="alert">{{ error||commerce.error }}</p>
+    <p v-if="error || (commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
@@ -269,7 +313,13 @@ function exit(){
         @close="restockingProduct=null" @replenished="refresh" />
     </div>
     <div v-if="tab==='orders'" class="commerce-stack">
-      <OrderPager :scope="mode" />
+      <form class="staff-order-search" @submit.prevent="submitOrderSearch">
+        <el-input v-model="orderNumber" aria-label="订单号" placeholder="输入完整订单号" inputmode="numeric" maxlength="19" />
+        <el-button native-type="submit" :loading="searchingOrder">查找订单</el-button>
+        <el-button v-if="selectedOrderId" @click="resetOrderSearch">返回订单列表</el-button>
+      </form>
+      <p v-if="orderSearchError" role="alert">{{ orderSearchError }}</p>
+      <OrderPager v-if="!selectedOrderId" :scope="mode" />
       <article v-for="order in current" :key="order.id" class="commerce-panel staff-row">
         <span>订单 {{ order.id }} · {{ order.statusLabel }} · {{ priceLabel(order.total) }}</span>
         <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'ship'}">录入物流并发货</button>
@@ -277,7 +327,7 @@ function exit(){
       </article>
       <OrderShipmentDialog v-if="shipmentOrder" :key="shipmentOrder.id" :order-id="shipmentOrder.id" :mode="shipmentOrder.mode"
         @close="shipmentOrder=undefined" @saved="shipmentSaved" />
-      <OrderPager :scope="mode" placement="more" />
+      <OrderPager v-if="!selectedOrderId" :scope="mode" placement="more" />
     </div>
     <div v-if="tab==='chat'" class="commerce-panel staff-chat">
       <label>会话 <select v-model="active"><option value="">最近会话</option><option v-for="t in threads" :key="t.id" :value="t.id">{{ t.name }}</option></select></label>
@@ -298,5 +348,7 @@ function exit(){
 .staff-filter{width:132px}
 .staff-product-search,.staff-catalog-pager{display:flex;align-items:center;gap:8px}
 .staff-product-search{width:310px}
+.staff-order-search{display:flex;gap:8px;flex-wrap:wrap}
+.staff-order-search :deep(.el-input){width:min(100%,260px)}
 .staff-chat form{display:flex;gap:8px}
 </style>

@@ -14,7 +14,7 @@ def edit_body(view, **changes):
 
 guest, operator, buyer, support = (Client() for _ in range(4))
 operator.login("dev-operator", "DevOperator-2026!")
-buyer.fresh()
+buyer.login("dev-buyer", "DevBuyer-2026!")
 support.login("dev-support", "DevSupport-2026!")
 marker = "运营编辑QA-" + uuid4().hex[:10]
 seed = {"categoryId": "820000000000001022", "name": marker, "summary": "原简介", "spec": "标准",
@@ -131,4 +131,5 @@ extra_order = buyer.call("/orders", "POST", checkout | {"items": [{"skuId": extr
 assert extra_order["totalCents"] == 1350 and extra_order["items"][0]["spec"] == addition["spec"]
 for order in (old_order, new_order, extra_order):
     assert buyer.call("/orders/" + order["id"] + "/cancel", "POST")["status"] == 60
+buyer.call("/addresses/" + address["id"], "DELETE", status=204)
 print("PASS live repricing and minimum sale price, published spec identity and historical order snapshots")

@@ -282,6 +282,13 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public long count(){return orderReadMapper.count();}
+
+    @Override
+    public View staffOrder(long order) {
+        long shop = policy.requiredShop();
+        return detail(order, orderReadMapper.headerForShop(order, shard(order), shop).orElseThrow(Fault::missing));
+    }
+
     @Override
     public Map<String,Long> countsByShop(List<String> shops){
         var counts=new HashMap<String,Long>();

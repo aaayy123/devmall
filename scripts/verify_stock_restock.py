@@ -18,7 +18,7 @@ def assert_balance(client, inventory, sku, expected):
 def main():
     guest, operator, buyer, support = (Client() for _ in range(4))
     actor = operator.login("dev-operator", "DevOperator-2026!")
-    buyer.fresh()
+    buyer.login("dev-buyer", "DevBuyer-2026!")
     support.login("dev-support", "DevSupport-2026!")
 
     products = "/operations/products"
@@ -101,6 +101,7 @@ def main():
     assert buyer.call(f"/orders/{reordered['id']}/pay", "POST")["status"] == 20
     assert_balance(operator, inventory, sku, (4, 3, 0, 1))
     assert operator.call(restocks)["entries"] == [entry]
+    buyer.call("/addresses/" + address["id"], "DELETE", status=204)
     print("PASS replenished inventory supports checkout, payment, and accurate reserved and sold quantities")
 
 

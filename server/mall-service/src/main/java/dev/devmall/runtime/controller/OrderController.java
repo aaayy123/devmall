@@ -103,6 +103,20 @@ public class OrderController {
         @RequestParam(defaultValue="50") int limit,@RequestParam(required=false) Integer status){
         return response(orders.page("staff",0,cursor(before),limit,status));
     }
+
+    @GetMapping("/operations/orders/{id}") @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
+    public ResponseEntity<OrderService.View> operateOrder(@PathVariable String id) {
+        return staffOrder(id);
+    }
+
+    @GetMapping("/support/orders/{id}") @PreAuthorize("hasAnyRole('SUPPORT','SUPER_ADMIN')")
+    public ResponseEntity<OrderService.View> supportOrder(@PathVariable String id) {
+        return staffOrder(id);
+    }
+
+    private ResponseEntity<OrderService.View> staffOrder(String id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orders.staffOrder(Ids.read(id)));
+    }
     public record ShipmentRequest(@NotBlank @Size(max=64) String carrier,
         @NotBlank @Size(max=80) String trackingNumber) {}
 

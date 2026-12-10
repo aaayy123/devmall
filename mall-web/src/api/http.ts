@@ -99,6 +99,7 @@ const messages: Record<string, string> = {
   PROTECTED_ROLE: '超级管理员的角色不能在此修改。',
   SELF_MODIFICATION: '不能修改自己的角色或封禁自己。',
   INVALID_INPUT: '请检查填写内容和数量。',
+  INVALID_ID: '请输入有效编号。',
   INVALID_REQUEST_META: '请求已过期或无效，请重试。',
   INVALID_DRAFT_CATEGORY: '请选择仍启用的二级分类。',
   DRAFT_REQUEST_CONFLICT: '本次提交和已接收的请求冲突，请先刷新商品列表确认。',
