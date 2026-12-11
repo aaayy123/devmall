@@ -4,6 +4,7 @@ from threading import Barrier
 from uuid import uuid4
 
 from refinement_fixtures import Client, idem
+from verify_order_after_sale import verify_after_sales, verify_unpaid
 
 
 def main():
@@ -24,6 +25,7 @@ def main():
                 "items": [{"skuId": product["skuId"], "quantity": 1}]}
     order = buyer.call("/orders", "POST", checkout, headers=idem())
     order_path = f"/orders/{order['id']}"
+    verify_unpaid(buyer, order["id"])
     ops = f"/operations/orders/{order['id']}"
     payload = {"carrier": "验收快递", "trackingNumber": "001-AB29"}
     assert operator.call(ops)["id"] == order["id"]
@@ -76,6 +78,7 @@ def main():
     assert buyer.call(legacy_path + "/history")["shipment"] is None
     operator.call(legacy_ops + "/shipment", status=404)
     assert operator.call(legacy_ops + "/ship", "POST", payload, status=409)["code"] == "SHIPMENT_CONFLICT"
+    verify_after_sales(guest, buyer, other, operator, support, order["id"], legacy["id"])
     buyer.call("/addresses/" + address["id"], "DELETE", status=204)
     print("PASS legacy shipment without metadata remains compatible")
 

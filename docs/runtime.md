@@ -56,6 +56,8 @@ Docker 本地选项：`python scripts/db_env.py --out .env.compose` → `docker 
 | 商家商品和订单 | GET /merchant/{products,orders}、PATCH /merchant/products/{id}/visibility、POST /merchant/orders/{id}/ship | 请求角色 + 方法权限；数据库验证店铺 owner；跨店 ID 不返回结果 |
 | 自营发货和物流 | POST /operations/orders/{id}/ship，GET /operations/orders/{id}/shipment | 运营和超管为已支付的自营订单录入物流公司和运单号。物流记录、发货状态和时间线同事务保存。顾客在自己的订单历史中查看运单。相同运单可重试，修改已录入的运单会返回 409。旧客户端仍可发送空请求发货。 |
 | 按订单号查单 | GET /operations/orders/{id}，GET /support/orders/{id} | 运营和客服通过自己的角色入口查询单笔自营订单。订单号按字符串传递，查单结果与订单列表使用相同的数据字段。 |
+| 顾客售后 | GET/POST /orders/{order}/after-sales，GET /orders/{order}/after-sales/{id}，POST /orders/{order}/after-sales/{id}/withdraw | 顾客为本人已支付订单填写问题类型及说明，读取处理记录或撤回待审核申请。提交用 `Idempotency-Key`，待审核或审核通过的申请存在时限制新增。 |
+| 售后队列 | GET /operations/after-sales 与 /support/after-sales，GET 对应路径 /{id}，POST /operations/after-sales/{id}/review | 按状态、订单号和游标查询自营申请，运营和超管可提交审核结果，客服可查进度。 |
 | 聊天 | GET/POST /shop-chat/{shop}、GET /merchant/chat、POST /merchant/chat/{id} | 顾客本人、会话成员、商家当前有效店铺归属；商品卡需商品属于店铺 |
 | 收藏/通知 | GET /favorites、PUT/DELETE /favorites/{id}、GET /notifications、PUT /notifications/{id}/read | 凭证绑定用户、通知 owner |
 | 平台管理 | GET /admin/{users,shops,orders}、PATCH /admin/users/{id}/{status,staff-role} | SUPER_ADMIN 的入口与方法双校验；禁用/恢复写审计，不允许自我封禁 |

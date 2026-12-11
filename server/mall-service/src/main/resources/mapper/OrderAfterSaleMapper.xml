@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.OrderAfterSaleMapper">
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.OrderAfterSaleMapper$Row">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="reason" javaType="dev.devmall.runtime.service.OrderAfterSaleService$Reason"/>
+            <arg column="description" javaType="string"/>
+            <arg column="status" javaType="dev.devmall.runtime.service.OrderAfterSaleService$Status"/>
+            <arg column="review_note" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="update_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Event" type="dev.devmall.runtime.mapper.OrderAfterSaleMapper$Event">
+        <constructor>
+            <arg column="status" javaType="dev.devmall.runtime.service.OrderAfterSaleService$Status"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <sql id="scope">
+        WHERE a.shop_id=#{scope.shop}
+        <if test="scope.owner != null">AND a.user_id=#{scope.owner}</if>
+        <if test="scope.order != null">AND a.order_id=#{scope.order}</if>
+    </sql>
+    <sql id="scopedRows">
+        SELECT a.id,a.order_id,a.reason,a.description,a.status,a.review_note,a.create_time,a.update_time
+        FROM order_after_sale a <include refid="scope"/>
+    </sql>
+    <select id="orderStatus" resultType="int">
+        SELECT status FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/>
+        WHERE shop_id=#{shop} AND user_id=#{user} AND id=#{order}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="replay" resultMap="Row">
+        <include refid="scopedRows"/> AND a.request_key=#{key}
+    </select>
+    <select id="hasActive" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM order_after_sale a <include refid="scope"/> AND a.active_order_id=#{scope.order})
+    </select>
+    <select id="page" resultMap="Row">
+        <include refid="scopedRows"/>
+        <if test="status != null">AND a.status=#{status}</if>
+        <if test="before != null">AND a.id&lt;#{before}</if>
+        ORDER BY a.id DESC LIMIT #{limit}
+    </select>
+    <select id="read" resultMap="Row">
+        <include refid="scopedRows"/> AND a.id=#{id}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="timeline" resultMap="Event">
+        SELECT e.status,e.create_time FROM order_after_sale_event e JOIN order_after_sale a ON a.id=e.case_id
+        <include refid="scope"/> AND a.id=#{id}
+        ORDER BY CASE WHEN e.status='PENDING' THEN 0 ELSE 1 END
+    </select>
+    <insert id="submit">
+        INSERT INTO order_after_sale (id,order_id,shop_id,user_id,request_key,reason,description,status)
+        VALUES (#{row.id},#{row.order},#{row.shop},#{row.user},#{row.key},#{row.reason},#{row.description},'PENDING')
+    </insert>
+    <update id="conclude">
+        UPDATE order_after_sale a SET status=#{state},review_note=#{note,jdbcType=VARCHAR},update_time=UTC_TIMESTAMP(3)
+        <include refid="scope"/> AND a.id=#{id} AND a.status='PENDING'
+    </update>
+    <insert id="record">
+        INSERT INTO order_after_sale_event (case_id,status,actor_id) VALUES (#{id},#{state},#{actor})
+    </insert>
+</mapper>

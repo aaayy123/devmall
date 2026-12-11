@@ -19,7 +19,7 @@ class MapperXmlTest {
     private static final Path ROOT=Path.of("src/main/resources/mapper");
     private static final MybatisConfiguration CONFIG=new MybatisConfiguration();
     private static final List<Class<?>> MAPPERS=List.of(AccountMapper.class,AddressMapper.class,CartMapper.class,
-        CartCleanupMapper.class,CatalogDraftMapper.class,CatalogEditMapper.class,CatalogPublicationMapper.class,CatalogTaxonomyMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,
+        CartCleanupMapper.class,CatalogDraftMapper.class,CatalogEditMapper.class,CatalogPublicationMapper.class,CatalogTaxonomyMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,OrderAfterSaleMapper.class,
         PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class,
         StockRestockCatalogMapper.class,StockRestockMapper.class);
 

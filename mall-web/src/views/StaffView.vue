@@ -24,12 +24,17 @@ import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
 import StockRestockDialog from '@/components/storefront/StockRestockDialog.vue'
 import OrderShipmentDialog from '@/components/storefront/OrderShipmentDialog.vue'
+import AfterSaleQueue from '@/components/storefront/AfterSaleQueue.vue'
+import { afterSaleEligible } from '@/data/afterSales'
 const props=defineProps<{mode:'operator'|'support'}>()
 const router=useRouter()
 const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
-const tab=ref<'products'|'chat'|'orders'>(isOps.value?'products':'chat')
+const tab=ref<'products'|'chat'|'orders'|'after-sales'>(isOps.value?'products':'chat')
+const afterSaleOrder=ref('')
+const afterSaleVersion=ref(0)
+const afterSaleRefresh=ref(0)
 const orderNumber=ref('')
 const selectedOrderId=ref('')
 const foundOrder=ref<{id:string; status:number; statusLabel:string; total:number}>()
@@ -82,6 +87,12 @@ const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).m
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
 function setTab(next:'products'|'chat'|'orders'){tab.value=next;void refresh()}
+function showAfterSales(orderId=''){
+  afterSaleOrder.value=orderId
+  afterSaleVersion.value++
+  tab.value='after-sales'
+  error.value=''
+}
 async function lookupOrder(id:string){
   const request=++orderSearchRequest
   searchingOrder.value=true
@@ -119,6 +130,7 @@ watch(()=>session.account?.id,resetOrderSearch)
 async function refresh(){
   error.value=''
   try{
+    if(tab.value==='after-sales')afterSaleRefresh.value++
     if(tab.value==='orders'){
       if(selectedOrderId.value) await lookupOrder(selectedOrderId.value)
       else await commerce.filterOrders(props.mode)
@@ -262,9 +274,10 @@ function exit(){
     <div class="staff-nav">
       <button class="demo-btn" @click="setTab(isOps?'products':'chat')">{{ isOps?'自营商品':'客服会话' }}</button>
       <button class="demo-btn" @click="setTab('orders')">订单查询</button>
+      <button class="demo-btn" @click="showAfterSales()">订单售后</button>
       <button class="demo-btn" @click="refresh">刷新</button>
     </div>
-    <p v-if="error || (commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
+    <p v-if="error || (tab !== 'after-sales' && commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
@@ -356,13 +369,18 @@ function exit(){
       <OrderPager v-if="!selectedOrderId" :scope="mode" />
       <article v-for="order in current" :key="order.id" class="commerce-panel staff-row">
         <span>订单 {{ order.id }} · {{ order.statusLabel }} · {{ priceLabel(order.total) }}</span>
-        <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'ship'}">录入物流并发货</button>
-        <button v-else-if="isOps&&[30,50].includes(order.status)" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'view'}">查看物流</button>
+        <div class="staff-order-actions">
+          <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'ship'}">录入物流并发货</button>
+          <button v-else-if="isOps&&[30,50].includes(order.status)" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'view'}">查看物流</button>
+          <button v-if="afterSaleEligible(order.status)" class="demo-btn" :disabled="busy" @click="showAfterSales(order.id)">售后申请</button>
+        </div>
       </article>
       <OrderShipmentDialog v-if="shipmentOrder" :key="shipmentOrder.id" :order-id="shipmentOrder.id" :mode="shipmentOrder.mode"
         @close="shipmentOrder=undefined" @saved="shipmentSaved" />
       <OrderPager v-if="!selectedOrderId" :scope="mode" placement="more" />
     </div>
+    <AfterSaleQueue v-if="tab==='after-sales'" :key="afterSaleVersion" :mode="mode" :order-id="afterSaleOrder"
+      :refresh-token="afterSaleRefresh" />
     <div v-if="tab==='chat'" class="commerce-panel staff-chat">
       <label>会话 <select v-model="active"><option value="">最近会话</option><option v-for="t in threads" :key="t.id" :value="t.id">{{ t.name }}</option></select></label>
       <p v-if="!thread">还没有顾客咨询。</p>
@@ -375,7 +393,7 @@ function exit(){
 </template>
 
 <style scoped>
-.staff-nav{display:flex;gap:8px;margin-bottom:16px}
+.staff-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .staff-row,.staff-chat{padding:14px}
 .staff-row{display:flex;justify-content:space-between;align-items:center}
 .staff-draft-actions{display:flex;align-items:center;gap:10px}
@@ -383,6 +401,7 @@ function exit(){
 .staff-product-search,.staff-catalog-pager{display:flex;align-items:center;gap:8px}
 .staff-product-search{width:310px}
 .staff-order-search{display:flex;gap:8px;flex-wrap:wrap}
+.staff-order-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .staff-order-search :deep(.el-input){width:min(100%,260px)}
 .staff-chat form{display:flex;gap:8px}
 </style>

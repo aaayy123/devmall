@@ -5,6 +5,8 @@ import dayjs from 'dayjs'
 import { errorText, http } from '@/api/http'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import CopyValueButton from '@/components/storefront/CopyValueButton.vue'
+import OrderAfterSalePanel from '@/components/storefront/OrderAfterSalePanel.vue'
+import { afterSaleEligible } from '@/data/afterSales'
 import { findProduct, lookupProduct, priceLabel, type DemoProduct, sandboxPayments, shopName } from '@/data/storefront'
 import { groupByShop, orderLabel, useDemoCommerce, type Address, type ProductLine } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
@@ -128,6 +130,7 @@ async function simulateFailure(){
           <h2>状态时间线</h2>
           <ol><li v-for="step in history.timeline" :key="step.status+':'+step.time">{{ orderLabel(step.status,1) }} · {{ dayjs(step.time).format('YYYY-MM-DD HH:mm:ss') }}</li></ol>
         </section>
+        <OrderAfterSalePanel v-if="afterSaleEligible(order.status)" :key="order.id" :order-id="order.id" />
       </div>
       <aside class="commerce-panel commerce-summary">
         <h2>{{ order.statusLabel }}</h2><strong class="commerce-total">{{ priceLabel(order.total) }}</strong>

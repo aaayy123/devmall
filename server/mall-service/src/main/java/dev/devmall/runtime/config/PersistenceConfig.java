@@ -23,13 +23,16 @@ class PersistenceConfig {
     @Bean StockRestockMapper stockRestockMapper(DomainDatabase db){ return db.mapper("stock",StockRestockMapper.class); }
     @Bean StockRestockCatalogMapper stockRestockCatalogMapper(DomainDatabase db){ return db.mapper("product",StockRestockCatalogMapper.class); }
     @Bean TransactionTemplate orderTx(DomainDatabase db){ return db.transactions("order"); }
+    @Bean TransactionTemplate orderReadTx(DomainDatabase db){ return readTx(db,"order"); }
     @Bean OrderReadMapper orderReadMapper(DomainDatabase db){ return db.mapper("order",OrderReadMapper.class); }
     @Bean OrderWriteMapper orderWriteMapper(DomainDatabase db){ return db.mapper("order",OrderWriteMapper.class); }
+    @Bean OrderAfterSaleMapper orderAfterSaleMapper(DomainDatabase db){ return db.mapper("order",OrderAfterSaleMapper.class); }
     @Bean CartCleanupMapper cartCleanupMapper(DomainDatabase db){ return db.mapper("order",CartCleanupMapper.class); }
     @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
     @Bean TransactionTemplate productTx(DomainDatabase db){ return db.transactions("product"); }
-    @Bean TransactionTemplate productReadTx(DomainDatabase db){
-        var tx=new TransactionTemplate(java.util.Objects.requireNonNull(db.transactions("product").getTransactionManager()));
+    @Bean TransactionTemplate productReadTx(DomainDatabase db){ return readTx(db,"product"); }
+    private TransactionTemplate readTx(DomainDatabase db,String domain){
+        var tx=new TransactionTemplate(java.util.Objects.requireNonNull(db.transactions(domain).getTransactionManager()));
         tx.setReadOnly(true);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         tx.setTimeout(3);
