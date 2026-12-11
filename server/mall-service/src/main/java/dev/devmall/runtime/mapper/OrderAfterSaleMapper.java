@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface OrderAfterSaleMapper {
     record Scope(long shop, Long owner, Long order) {}
-    record Row(long id, long order, Reason reason, String description, Status status, String reviewNote,
+    record Row(long id, long order, Reason reason, String description, Status status, String reviewNote, String completionNote,
                Timestamp createdAt, Timestamp updatedAt) {}
     record Submission(long id, long user, long shop, long order, byte[] key, Reason reason, String description) {}
     record Event(Status status, Timestamp time) {}
@@ -22,9 +22,11 @@ public interface OrderAfterSaleMapper {
     boolean hasActive(@Param("scope") Scope scope);
     List<Row> page(@Param("scope") Scope scope, @Param("status") Status status, @Param("before") Long before,
                    @Param("limit") int limit);
-    Optional<Row> read(@Param("scope") Scope scope, @Param("id") long id, @Param("lock") boolean lock);
+    Optional<Row> read(@Param("scope") Scope scope, @Param("id") long id);
+    Optional<Long> lockCase(@Param("scope") Scope scope, @Param("id") long id);
     List<Event> timeline(@Param("scope") Scope scope, @Param("id") long id);
     int submit(@Param("row") Submission submission);
     int conclude(@Param("scope") Scope scope, @Param("id") long id, @Param("state") Status state, @Param("note") String note);
     int record(@Param("id") long id, @Param("state") Status state, @Param("actor") long actor);
+    int complete(@Param("id") long id, @Param("actor") long actor, @Param("note") String note);
 }

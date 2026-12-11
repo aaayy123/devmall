@@ -9,6 +9,7 @@
             <arg column="description" javaType="string"/>
             <arg column="status" javaType="dev.devmall.runtime.service.OrderAfterSaleService$Status"/>
             <arg column="review_note" javaType="string"/>
+            <arg column="completion_note" javaType="string"/>
             <arg column="create_time" javaType="java.sql.Timestamp"/>
             <arg column="update_time" javaType="java.sql.Timestamp"/>
         </constructor>
@@ -25,8 +26,10 @@
         <if test="scope.order != null">AND a.order_id=#{scope.order}</if>
     </sql>
     <sql id="scopedRows">
-        SELECT a.id,a.order_id,a.reason,a.description,a.status,a.review_note,a.create_time,a.update_time
-        FROM order_after_sale a <include refid="scope"/>
+        SELECT a.id,a.order_id,a.reason,a.description,
+            CASE WHEN d.case_id IS NULL THEN a.status ELSE 'COMPLETED' END AS status,
+            a.review_note,d.note AS completion_note,a.create_time,COALESCE(d.completed_at,a.update_time) AS update_time
+        FROM order_after_sale a LEFT JOIN order_after_sale_completion d ON d.case_id=a.id <include refid="scope"/>
     </sql>
     <select id="orderStatus" resultType="int">
         SELECT status FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/>
@@ -41,13 +44,20 @@
     </select>
     <select id="page" resultMap="Row">
         <include refid="scopedRows"/>
-        <if test="status != null">AND a.status=#{status}</if>
+        <if test="status != null">
+            <choose>
+                <when test="status.name() == 'COMPLETED'">AND d.case_id IS NOT NULL</when>
+                <otherwise>AND a.status=#{status} AND d.case_id IS NULL</otherwise>
+            </choose>
+        </if>
         <if test="before != null">AND a.id&lt;#{before}</if>
         ORDER BY a.id DESC LIMIT #{limit}
     </select>
     <select id="read" resultMap="Row">
         <include refid="scopedRows"/> AND a.id=#{id}
-        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="lockCase" resultType="long">
+        SELECT a.id FROM order_after_sale a <include refid="scope"/> AND a.id=#{id} FOR UPDATE
     </select>
     <select id="timeline" resultMap="Event">
         SELECT e.status,e.create_time FROM order_after_sale_event e JOIN order_after_sale a ON a.id=e.case_id
@@ -64,5 +74,8 @@
     </update>
     <insert id="record">
         INSERT INTO order_after_sale_event (case_id,status,actor_id) VALUES (#{id},#{state},#{actor})
+    </insert>
+    <insert id="complete">
+        INSERT INTO order_after_sale_completion (case_id,actor_id,note) VALUES (#{id},#{actor},#{note})
     </insert>
 </mapper>

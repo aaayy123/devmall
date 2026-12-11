@@ -146,7 +146,7 @@ const messages: Record<string, string> = {
   SHIPMENT_CONFLICT: '订单已有发货记录，请刷新后查看物流信息。',
   AFTER_SALE_REQUEST_CONFLICT: '提交内容与原申请不一致，请刷新核对申请。',
   AFTER_SALE_ORDER_INELIGIBLE: '该订单当前无法申请售后。',
-  AFTER_SALE_ALREADY_ACTIVE: '该订单已有待审核或审核通过的申请，请查看处理记录。',
+  AFTER_SALE_ALREADY_ACTIVE: '该订单已有待审核或已受理的申请，请查看处理记录。',
   AFTER_SALE_STATE_CHANGED: '申请状态已变化，请查看最新处理记录。',
   SINGLE_SHOP_REQUIRED: '请按店铺分别下单。',
   QUANTITY_LIMIT: '该商品最多可加入 99 件。',

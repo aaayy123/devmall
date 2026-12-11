@@ -67,6 +67,8 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     assert operator.call(ops + "?status=REJECTED&orderId=" + order_id)["items"] == []
     review = {"approved": False, "note": "请补充包装与商品情况"}
     ops_path = f"{ops}/{claim}/review"
+    result_note = {"note": "已核对商品并向顾客确认处理结果"}
+    assert operator.call(f"{ops}/{claim}/complete", "POST", result_note, status=409)["code"] == "AFTER_SALE_STATE_CHANGED"
     support.call(ops_path, "POST", review, status=403)
     buyer.call(ops_path, "POST", review, status=403)
     other.call(f"{path}/{claim}/withdraw", "POST", status=404)
@@ -102,5 +104,24 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     timeline = support.call(f"{staff}/{third['id']}")["timeline"]
     assert [item["status"] for item in timeline] == ["PENDING", "APPROVED"]
     assert timeline[0]["time"] <= timeline[1]["time"]
+
+    completion_path = f"{ops}/{third['id']}/complete"
+    support.call(completion_path, "POST", result_note, status=403)
+    buyer.call(completion_path, "POST", result_note, status=403)
+    operator.call(completion_path, "POST", {"note": "\u200b"}, status=400)
+    assert operator.call(f"{ops}/{second['id']}/complete", "POST", result_note, status=409)["code"] == "AFTER_SALE_STATE_CHANGED"
+    completed = parallel_replay(operator, completion_path, result_note)
+    assert completed["status"] == "COMPLETED" and completed["completionNote"] == result_note["note"]
+    assert completed["reviewNote"] == approval["note"]
+    assert operator.call(completion_path, "POST", {"note": "另一份结果"}, status=409)["code"] == "AFTER_SALE_STATE_CHANGED"
+    assert operator.call(review_path, "POST", approval) == completed
+    complete_query = urlencode({"status": "COMPLETED", "orderId": order_id})
+    assert support.call(f"{staff}?{complete_query}")["items"] == [completed]
+    assert operator.call(f"{ops}?status=APPROVED&orderId={order_id}")["items"] == []
+    detail = buyer.call(f"{path}/{third['id']}")
+    assert detail == support.call(f"{staff}/{third['id']}")
+    assert [step["status"] for step in detail["timeline"]] == ["PENDING", "APPROVED", "COMPLETED"]
+    assert buyer.call(path, "POST", APPLICATION, headers=idem(), status=409)["code"] == "AFTER_SALE_ALREADY_ACTIVE"
     assert buyer.call(order) == before_order and buyer.call(order + "/history") == before_history
     print("PASS after-sales eligibility, ownership, staff queue, retries, withdrawal, review history and order isolation")
+    print("PASS after-sales completion permission, exact replay, case filters and three-step timeline")

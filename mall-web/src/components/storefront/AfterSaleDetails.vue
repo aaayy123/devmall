@@ -18,6 +18,10 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeS
     <h3>审核说明</h3>
     <p class="case-note">{{ detail.item.reviewNote }}</p>
   </template>
+  <template v-if="detail.item.completionNote">
+    <h3>处理结果</h3>
+    <p class="case-note">{{ detail.item.completionNote }}</p>
+  </template>
   <h3>处理记录</h3>
   <ol class="case-timeline">
     <li v-for="step in detail.timeline" :key="step.status">

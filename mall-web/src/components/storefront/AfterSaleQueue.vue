@@ -91,18 +91,23 @@ function refresh() {
   if (focusedId.value) void open(focusedId.value, true)
 }
 
-async function review() {
+async function saveOutcome() {
   const current = detail.value?.item
   const explanation = note.value.trim()
-  if (!current || current.status !== 'PENDING' || props.mode !== 'operator' ||
-      saving.value || loading.value || loadingDetail.value || !decision.value || !explanation) return
+  if (!current || props.mode !== 'operator' || saving.value || loading.value || loadingDetail.value || !explanation) return
+  const completing = current.status === 'APPROVED'
+  if (!completing && (current.status !== 'PENDING' || !decision.value)) return
   saving.value = true
   notice.value = ''
   actionError.value = ''
   try {
-    const { data } = await http.post<AfterSaleItem>(root + '/' + encodeURIComponent(current.id) + '/review',
-      { approved: decision.value === 'approve', note: explanation }, { signal: abort.signal })
-    notice.value = '已保存审核结果。'
+    const endpoint = root + '/' + encodeURIComponent(current.id)
+    const { data } = await http.post<AfterSaleItem>(endpoint + (completing ? '/complete' : '/review'),
+      completing ? { note: explanation } : { approved: decision.value === 'approve', note: explanation },
+      { signal: abort.signal })
+    notice.value = completing ? '已登记处理完成。' : '已保存审核结果。'
+    note.value = ''
+    decision.value = ''
     detail.value = { item: data, timeline: [...(detail.value?.timeline ?? []), { status: data.status, time: data.updatedAt }] }
     await Promise.all([loadList(), open(data.id, true)])
   } catch (e: unknown) {
@@ -149,17 +154,22 @@ onUnmounted(() => abort.abort())
       @click="loadList(true)">更多申请</button>
     <section v-if="detail" class="commerce-panel queue-detail" aria-label="售后申请详情">
       <AfterSaleDetails :detail="detail" />
-      <form v-if="mode === 'operator' && detail.item.status === 'PENDING'" class="queue-review" @submit.prevent="review">
-        <label for="after-sale-decision">审核结果</label>
-        <select id="after-sale-decision" v-model="decision" required :disabled="saving">
-          <option value="" disabled>选择审核结果</option>
-          <option value="approve">审核通过</option>
-          <option value="reject">未通过</option>
-        </select>
-        <label for="after-sale-note">给顾客的审核说明</label>
+      <form v-if="mode === 'operator' && ['PENDING', 'APPROVED'].includes(detail.item.status)"
+        class="queue-review" @submit.prevent="saveOutcome">
+        <template v-if="detail.item.status === 'PENDING'">
+          <label for="after-sale-decision">审核结果</label>
+          <select id="after-sale-decision" v-model="decision" required :disabled="saving">
+            <option value="" disabled>选择审核结果</option>
+            <option value="approve">审核通过</option>
+            <option value="reject">未通过</option>
+          </select>
+        </template>
+        <label for="after-sale-note">{{ detail.item.status === 'APPROVED' ? '给顾客的处理结果' : '给顾客的审核说明' }}</label>
         <textarea id="after-sale-note" v-model="note" rows="3" maxlength="500" required :disabled="saving" />
         <button class="demo-btn demo-btn--primary" type="submit"
-          :disabled="saving || loading || loadingDetail || !decision || !note.trim()">提交审核</button>
+          :disabled="saving || loading || loadingDetail || !note.trim() || (detail.item.status === 'PENDING' && !decision)">
+          {{ detail.item.status === 'APPROVED' ? '登记处理完成' : '提交审核' }}
+        </button>
       </form>
     </section>
     <p v-if="loadingDetail" role="status">正在读取申请…</p>

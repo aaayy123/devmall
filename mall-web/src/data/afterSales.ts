@@ -9,6 +9,7 @@ export const afterSaleStatuses = {
   APPROVED: '审核通过',
   REJECTED: '未通过',
   WITHDRAWN: '已撤回',
+  COMPLETED: '处理完成',
 } as const
 
 export type AfterSaleReason = keyof typeof afterSaleReasons
@@ -21,6 +22,7 @@ export interface AfterSaleItem {
   description: string
   status: AfterSaleStatus
   reviewNote: string | null
+  completionNote: string | null
   createdAt: number
   updatedAt: number
 }

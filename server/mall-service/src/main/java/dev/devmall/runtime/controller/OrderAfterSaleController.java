@@ -32,6 +32,7 @@ public class OrderAfterSaleController {
                         @NotBlank @Size(max = OrderAfterSaleService.MAX_DESCRIPTION) String description) {}
     public record Decision(@NotNull Boolean approved,
                            @NotBlank @Size(max = OrderAfterSaleService.MAX_DESCRIPTION) String note) {}
+    public record Completion(@NotBlank @Size(max = OrderAfterSaleService.MAX_DESCRIPTION) String note) {}
 
     private final OrderAfterSaleService service;
     private final RateLimitService limits;
@@ -108,6 +109,14 @@ public class OrderAfterSaleController {
             @Valid @RequestBody Decision decision, HttpServletRequest request) {
         limitWrite(jwt, request);
         return response(service.review(Ids.user(jwt), Ids.read(id), decision.approved(), decision.note()));
+    }
+
+    @PostMapping("/operations/after-sales/{id}/complete")
+    @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
+    public ResponseEntity<OrderAfterSaleService.Item> complete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+            @Valid @RequestBody Completion completion, HttpServletRequest request) {
+        limitWrite(jwt, request);
+        return response(service.complete(Ids.user(jwt), Ids.read(id), completion.note()));
     }
 
     private ResponseEntity<OrderAfterSaleService.Page> queue(Jwt jwt, String status, String order, String before) {

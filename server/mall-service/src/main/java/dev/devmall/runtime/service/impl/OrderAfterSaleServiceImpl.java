@@ -9,6 +9,8 @@ import dev.devmall.runtime.mapper.OrderAfterSaleMapper.Scope;
 import dev.devmall.runtime.service.OrderAfterSaleService;
 import dev.devmall.runtime.service.StorePolicy;
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -70,7 +72,7 @@ public class OrderAfterSaleServiceImpl implements OrderAfterSaleService {
             long id = ids.next();
             var submission = new OrderAfterSaleMapper.Submission(id, user, shop, order, requestKey, reason, clean);
             if (mapper.submit(submission) != 1 || mapper.record(id, Status.PENDING, user) != 1) throw Fault.unavailable();
-            return mapper.read(scope, id, false).map(OrderAfterSaleServiceImpl::item).orElseThrow(Fault::unavailable);
+            return mapper.read(scope, id).map(OrderAfterSaleServiceImpl::item).orElseThrow(Fault::unavailable);
         }));
     }
 
@@ -95,21 +97,42 @@ public class OrderAfterSaleServiceImpl implements OrderAfterSaleService {
         return conclude(new Scope(shop(), null, null), id, actor, state, note(explanation));
     }
 
+    @Override
+    public Item complete(long actor, long id, String explanation) {
+        var scope = new Scope(shop(), null, null);
+        String clean = note(explanation);
+        return Objects.requireNonNull(transactions.execute(tx -> {
+            var current = lockCase(scope, id);
+            if (current.status() == Status.COMPLETED && clean.equals(current.completionNote())) return item(current);
+            if (current.status() != Status.APPROVED) throw Fault.conflict("AFTER_SALE_STATE_CHANGED");
+            if (mapper.complete(id, actor, clean) != 1) throw Fault.unavailable();
+            return mapper.read(scope, id).map(OrderAfterSaleServiceImpl::item).orElseThrow(Fault::unavailable);
+        }));
+    }
+
     private Item conclude(Scope scope, long id, long actor, Status state, String note) {
         return Objects.requireNonNull(transactions.execute(tx -> {
-            var current = mapper.read(scope, id, true).orElseThrow(Fault::missing);
-            if (current.status() == state && Objects.equals(current.reviewNote(), note)) return item(current);
+            var current = lockCase(scope, id);
+            boolean replay = current.status() == state || (current.status() == Status.COMPLETED && state == Status.APPROVED);
+            if (replay && Objects.equals(current.reviewNote(), note)) return item(current);
             if (current.status() != Status.PENDING) throw Fault.conflict("AFTER_SALE_STATE_CHANGED");
             if (mapper.conclude(scope, id, state, note) != 1 || mapper.record(id, state, actor) != 1) throw Fault.unavailable();
-            return mapper.read(scope, id, false).map(OrderAfterSaleServiceImpl::item).orElseThrow(Fault::unavailable);
+            return mapper.read(scope, id).map(OrderAfterSaleServiceImpl::item).orElseThrow(Fault::unavailable);
         }));
+    }
+
+    private Row lockCase(Scope scope, long id) {
+        mapper.lockCase(scope, id).orElseThrow(Fault::missing);
+        return mapper.read(scope, id).orElseThrow(Fault::missing);
     }
 
     private Detail detail(Scope scope, long id) {
         return Objects.requireNonNull(reads.execute(tx -> {
-            var current = mapper.read(scope, id, false).orElseThrow(Fault::missing);
-            var timeline = mapper.timeline(scope, id).stream().map(row -> new Step(row.status(), row.time().getTime())).toList();
-            return new Detail(item(current), timeline);
+            var current = mapper.read(scope, id).orElseThrow(Fault::missing);
+            var timeline = new ArrayList<Step>();
+            for (var row : mapper.timeline(scope, id)) timeline.add(new Step(row.status(), row.time().getTime()));
+            if (current.status() == Status.COMPLETED) timeline.add(new Step(Status.COMPLETED, current.updatedAt().getTime()));
+            return new Detail(item(current), List.copyOf(timeline));
         }));
     }
 
@@ -134,7 +157,7 @@ public class OrderAfterSaleServiceImpl implements OrderAfterSaleService {
 
     private static Item item(Row row) {
         return new Item(Long.toString(row.id()), Long.toString(row.order()), row.reason(), row.description(), row.status(),
-            row.reviewNote(), row.createdAt().getTime(), row.updatedAt().getTime());
+            row.reviewNote(), row.completionNote(), row.createdAt().getTime(), row.updatedAt().getTime());
     }
 
     private static String note(String input) {
