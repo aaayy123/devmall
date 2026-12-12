@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.OrderReviewMapper">
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.OrderReviewMapper$Row">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="sku_label" javaType="string"/>
+            <arg column="rating" javaType="_int"/>
+            <arg column="content" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="status" javaType="dev.devmall.runtime.service.OrderReviewService$Status"/>
+            <arg column="note" javaType="string"/>
+            <arg column="reviewed_at" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Published" type="dev.devmall.runtime.mapper.OrderReviewMapper$Published">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="sku_label" javaType="string"/>
+            <arg column="rating" javaType="_int"/>
+            <arg column="content" javaType="string"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Stars" type="dev.devmall.runtime.mapper.OrderReviewMapper$Stars">
+        <constructor>
+            <arg column="rating" javaType="_int"/>
+            <arg column="review_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="ownedOrder">
+        FROM <include refid="dev.devmall.runtime.mapper.OrderShardTables.orderTable"/> o
+        JOIN order_flow f ON f.order_id=o.id AND f.user_id=o.user_id
+    </sql>
+    <sql id="owner">
+        WHERE o.id=#{owner.order} AND o.user_id=#{owner.user} AND o.shop_id=#{owner.shop}
+    </sql>
+    <select id="eligible" resultType="boolean">
+        SELECT o.status=50 AND f.phase=4 <include refid="ownedOrder"/> <include refid="owner"/>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <insert id="submit">
+        INSERT INTO order_review
+            (id,shop_id,user_id,order_id,order_item_id,product_id,sku_id,product_name,sku_label,rating,content)
+        SELECT #{id},i.shop_id,i.user_id,i.order_id,i.id,i.product_id,i.sku_id,i.product_name,i.sku_label,#{rating},#{content}
+        <include refid="ownedOrder"/>
+        JOIN <include refid="dev.devmall.runtime.mapper.OrderShardTables.itemTable"/> i
+            ON i.order_id=o.id AND i.user_id=o.user_id AND i.shop_id=o.shop_id
+        <include refid="owner"/> AND o.status=50 AND f.phase=4 AND i.sku_id=#{sku}
+    </insert>
+
+    <sql id="details">
+        SELECT r.id,r.order_id,r.product_id,r.sku_id,r.product_name,r.sku_label,r.rating,r.content,r.create_time,
+               COALESCE(d.verdict,'PENDING') AS status,d.note,d.create_time AS reviewed_at
+        FROM order_review r LEFT JOIN order_review_decision d ON d.review_id=r.id
+    </sql>
+    <select id="mine" resultMap="Row">
+        <include refid="details"/>
+        WHERE r.order_id=#{owner.order} AND r.shop_id=#{owner.shop} AND r.user_id=#{owner.user}
+        <if test="sku != null">AND r.sku_id=#{sku}</if>
+        ORDER BY r.id DESC
+    </select>
+    <select id="queue" resultMap="Row">
+        <include refid="details"/> WHERE r.shop_id=#{shop}
+        <choose>
+            <when test="status.name() == 'PENDING'">AND d.review_id IS NULL</when>
+            <otherwise>AND d.verdict=#{status}</otherwise>
+        </choose>
+        <if test="order != null">AND r.order_id=#{order}</if>
+        <if test="before != null">AND r.id &lt; #{before}</if>
+        ORDER BY r.id DESC LIMIT #{limit}
+    </select>
+    <select id="find" resultMap="Row">
+        <include refid="details"/> WHERE r.shop_id=#{shop} AND r.id=#{id}
+    </select>
+    <insert id="decide">
+        INSERT INTO order_review_decision(review_id,actor_id,verdict,note)
+        SELECT r.id,#{actor},#{verdict},#{note} FROM order_review r WHERE r.id=#{id} AND r.shop_id=#{shop}
+    </insert>
+
+    <sql id="approved">
+        FROM order_review r JOIN order_review_decision d ON d.review_id=r.id AND d.verdict='APPROVED'
+        WHERE r.shop_id=#{scope.shop} AND r.product_id=#{scope.product}
+        <choose>
+            <when test="scope.skus != null and !scope.skus.isEmpty()">
+                AND r.sku_id IN <foreach collection="scope.skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+    </sql>
+    <select id="counts" resultMap="Stars">
+        SELECT r.rating,COUNT(*) AS review_count <include refid="approved"/> GROUP BY r.rating
+    </select>
+    <select id="published" resultMap="Published">
+        SELECT r.id,r.sku_id,r.sku_label,r.rating,r.content,r.create_time <include refid="approved"/>
+        <if test="rating != null">AND r.rating=#{rating}</if>
+        <if test="before != null">AND r.id &lt; #{before}</if>
+        ORDER BY r.id DESC LIMIT #{limit}
+    </select>
+</mapper>

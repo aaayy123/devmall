@@ -3,6 +3,8 @@ from refinement_fixtures import Client
 import verify_assistant
 import verify_cart_saved
 import verify_order_shipment
+import verify_order_reviews
+import verify_recent_views
 import verify_stock_arrival
 
 
@@ -13,10 +15,11 @@ def main():
     verify_cart_saved.main(buyer)
     verify_assistant.main(buyer)
     verify_order_shipment.main(other=buyer)
-    # Only the last scenario places an order for the new buyer.
     other = Client()
     other.login("dev-buyer", "DevBuyer-2026!")
+    verify_recent_views.main(buyer, other)
     verify_stock_arrival.main(buyer, other)
+    verify_order_reviews.main(buyer=buyer, other=other)
 
 
 if __name__ == "__main__":

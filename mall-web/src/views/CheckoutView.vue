@@ -6,6 +6,7 @@ import { errorText, http } from '@/api/http'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import CopyValueButton from '@/components/storefront/CopyValueButton.vue'
 import OrderAfterSalePanel from '@/components/storefront/OrderAfterSalePanel.vue'
+import OrderReviewPanel from '@/components/storefront/OrderReviewPanel.vue'
 import { afterSaleEligible } from '@/data/afterSales'
 import { findProduct, lookupProduct, priceLabel, type DemoProduct, sandboxPayments, shopName } from '@/data/storefront'
 import { groupByShop, orderLabel, useDemoCommerce, type Address, type ProductLine } from '@/stores/demoCommerce'
@@ -140,6 +141,8 @@ async function simulateFailure(){
         </section>
         <OrderAfterSalePanel v-if="afterSaleEligible(order.status)" :key="order.id + ':' + (linkedCase ?? '')"
           :order-id="order.id" :linked-case="linkedCase" :linked-step="linkedStep" />
+        <OrderReviewPanel v-if="order.status === 50 && order.phase === 4" :key="session.account?.id + ':' + order.id"
+          :order-id="order.id" :items="order.items" />
       </div>
       <aside class="commerce-panel commerce-summary">
         <h2>{{ order.statusLabel }}</h2><strong class="commerce-total">{{ priceLabel(order.total) }}</strong>

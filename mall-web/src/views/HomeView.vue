@@ -8,6 +8,7 @@ import StoreIcon from '@/components/storefront/StoreIcon.vue'
 import ProductActions from '@/components/storefront/ProductActions.vue'
 import CompareToggle from '@/components/storefront/CompareToggle.vue'
 import CompareDrawer from '@/components/storefront/CompareDrawer.vue'
+import RecentViews from '@/components/storefront/RecentViews.vue'
 import SearchAlternatives from '@/components/storefront/SearchAlternatives.vue'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import { errorText } from '@/api/http'
@@ -133,6 +134,7 @@ watch(()=>route.query,()=>{
           </p>
         </div>
         <div class="catalog-actions">
+          <RecentViews />
           <button type="button" class="catalog-reset mobile-filters" :aria-expanded="filterOpen"
             aria-controls="catalog-filters" @click="filterOpen = !filterOpen">
             {{ filterOpen ? '收起筛选' : '筛选' }}
@@ -300,7 +302,7 @@ watch(()=>route.query,()=>{
   gap: 14px;
   margin-bottom: 15px;
 }
-.catalog-actions { display: flex; gap: 6px; flex: none; }
+.catalog-actions { display: flex; align-items: center; gap: 6px; flex: none; max-width: 100%; }
 .mobile-filters { display: none; }
 .catalog-heading h2 {
   margin: 0;

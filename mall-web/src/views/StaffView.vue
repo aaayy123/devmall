@@ -20,6 +20,7 @@ import { orderLabel, useDemoCommerce, type OrderResponse } from '@/stores/demoCo
 import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import OrderPicking from '@/components/storefront/OrderPicking.vue'
+import OrderReviewQueue from '@/components/storefront/OrderReviewQueue.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
@@ -34,7 +35,9 @@ const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
 const picking=ref<InstanceType<typeof OrderPicking>>()
-const tab=ref<'products'|'low-stock'|'chat'|'orders'|'after-sales'>(isOps.value?'products':'chat')
+type StaffTab = 'products'|'low-stock'|'chat'|'orders'|'after-sales'|'reviews'
+const tab=ref<StaffTab>(isOps.value?'products':'chat')
+const reviewRefresh=ref(0)
 const lowStockRefresh=ref(0)
 const afterSaleOrder=ref('')
 const afterSaleVersion=ref(0)
@@ -90,7 +93,7 @@ const draftAttempt=ref<{key:string;body:Omit<ProductDraft,'brandId'>&{brandId:st
 const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).map(c=>[c.id,c.label])))
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
-function setTab(next:'products'|'low-stock'|'chat'|'orders'){tab.value=next;void refresh()}
+function setTab(next: StaffTab){tab.value=next;void refresh()}
 function showAfterSales(orderId=''){
   afterSaleOrder.value=orderId
   afterSaleVersion.value++
@@ -136,6 +139,7 @@ async function refresh(){
   try{
     if(tab.value==='after-sales')afterSaleRefresh.value++
     if(tab.value==='low-stock')lowStockRefresh.value++
+    if(tab.value==='reviews')reviewRefresh.value++
     if(tab.value==='orders'){
       if(selectedOrderId.value) await lookupOrder(selectedOrderId.value)
       else await commerce.filterOrders(props.mode)
@@ -279,12 +283,14 @@ function exit(){
     <div class="staff-nav">
       <button class="demo-btn" :aria-pressed="tab==='products'||tab==='chat'" @click="setTab(isOps?'products':'chat')">{{ isOps?'自营商品':'客服会话' }}</button>
       <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='low-stock'" @click="setTab('low-stock')">低库存</button>
+      <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='reviews'" @click="setTab('reviews')">评价审核</button>
       <button class="demo-btn" :aria-pressed="tab==='orders'" @click="setTab('orders')">订单查询</button>
       <button class="demo-btn" :aria-pressed="tab==='after-sales'" @click="showAfterSales()">订单售后</button>
       <button class="demo-btn" @click="refresh">刷新</button>
     </div>
     <p v-if="error || (tab !== 'after-sales' && tab !== 'low-stock' && commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
     <LowStockList v-if="isOps && tab==='low-stock'" :key="session.account?.id" :refresh-token="lowStockRefresh" />
+    <OrderReviewQueue v-if="isOps && tab==='reviews'" :key="session.account?.id" :refresh-token="reviewRefresh" />
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>

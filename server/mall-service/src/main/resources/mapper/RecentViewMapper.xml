@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.RecentViewMapper">
+    <resultMap id="Row" type="dev.devmall.runtime.mapper.RecentViewMapper$Row">
+        <constructor>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="viewed_at" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+
+    <select id="lockOwner" resultType="long">
+        SELECT id FROM user WHERE id=#{userId} AND is_deleted=0 AND status=1 FOR UPDATE
+    </select>
+    <select id="enabled" resultType="_boolean">
+        SELECT COALESCE((SELECT enabled FROM user_recent_preference WHERE user_id=#{userId}),1)
+    </select>
+    <insert id="preference">
+        INSERT INTO user_recent_preference(user_id,enabled) VALUES(#{userId},#{enabled})
+        ON DUPLICATE KEY UPDATE enabled=#{enabled}
+    </insert>
+    <select id="recent" resultMap="Row">
+        SELECT product_id,sku_id,viewed_at FROM user_recent_view
+        WHERE user_id=#{userId} ORDER BY viewed_at DESC,sku_id DESC LIMIT #{limit}
+    </select>
+    <insert id="touch">
+        INSERT INTO user_recent_view(user_id,product_id,sku_id,viewed_at)
+        VALUES(#{userId},#{productId},#{skuId},UTC_TIMESTAMP(6))
+        ON DUPLICATE KEY UPDATE viewed_at=UTC_TIMESTAMP(6)
+    </insert>
+    <delete id="remove">
+        DELETE FROM user_recent_view WHERE user_id=#{userId} AND product_id=#{productId} AND sku_id=#{skuId}
+    </delete>
+    <delete id="clear">
+        DELETE FROM user_recent_view WHERE user_id=#{userId}
+    </delete>
+</mapper>

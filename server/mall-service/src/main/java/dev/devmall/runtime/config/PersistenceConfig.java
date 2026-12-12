@@ -18,6 +18,7 @@ class PersistenceConfig {
     @Bean TransactionTemplate messageTx(DomainDatabase db){ return db.transactions("message"); }
     @Bean MessageMapper messageMapper(DomainDatabase db){ return db.mapper("message",MessageMapper.class); }
     @Bean FavoriteMapper favoriteMapper(DomainDatabase db){ return db.mapper("user",FavoriteMapper.class); }
+    @Bean RecentViewMapper recentViewMapper(DomainDatabase db){ return db.mapper("user",RecentViewMapper.class); }
     @Bean AddressMapper addressMapper(DomainDatabase db){ return db.mapper("user",AddressMapper.class); }
     @Bean CartMapper cartMapper(DomainDatabase db){ return db.mapper("cart",CartMapper.class); }
     @Bean StockMapper stockMapper(DomainDatabase db){ return db.mapper("stock",StockMapper.class); }
@@ -30,6 +31,7 @@ class PersistenceConfig {
     @Bean OrderReadMapper orderReadMapper(DomainDatabase db){ return db.mapper("order",OrderReadMapper.class); }
     @Bean OrderWriteMapper orderWriteMapper(DomainDatabase db){ return db.mapper("order",OrderWriteMapper.class); }
     @Bean OrderAfterSaleMapper orderAfterSaleMapper(DomainDatabase db){ return db.mapper("order",OrderAfterSaleMapper.class); }
+    @Bean OrderReviewMapper orderReviewMapper(DomainDatabase db){ return db.mapper("order",OrderReviewMapper.class); }
     @Bean CartCleanupMapper cartCleanupMapper(DomainDatabase db){ return db.mapper("order",CartCleanupMapper.class); }
     @Bean ProductMapper productMapper(DomainDatabase db){ return db.mapper("product",ProductMapper.class); }
     @Bean TransactionTemplate productTx(DomainDatabase db){ return db.transactions("product"); }

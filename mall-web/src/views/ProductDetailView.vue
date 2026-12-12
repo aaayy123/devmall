@@ -7,6 +7,8 @@ import ProductActions from '@/components/storefront/ProductActions.vue'
 import ProductIllustration from '@/components/storefront/ProductIllustration.vue'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import CompareDrawer from '@/components/storefront/CompareDrawer.vue'
+import ProductReviews from '@/components/storefront/ProductReviews.vue'
+import RecentViews from '@/components/storefront/RecentViews.vue'
 import CompareToggle from '@/components/storefront/CompareToggle.vue'
 import StockArrivalSubscription from '@/components/storefront/StockArrivalSubscription.vue'
 const route=useRoute()
@@ -57,6 +59,8 @@ watch([()=>route.params.id,()=>route.query.sku,refresh],async([id,requested,vers
           :available="selected.available" @available="refresh++" />
       </div>
     </article>
+    <ProductReviews v-if="selected" :product-id="selected.id" :sku-id="selected.skuId" :spec="selected.spec" />
+    <RecentViews :product="selected" />
     <CompareDrawer />
   </section>
 </template>
