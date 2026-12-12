@@ -19,6 +19,7 @@ import { priceLabel } from '@/data/storefront'
 import { orderLabel, useDemoCommerce, type OrderResponse } from '@/stores/demoCommerce'
 import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
+import OrderPicking from '@/components/storefront/OrderPicking.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
@@ -32,6 +33,7 @@ const router=useRouter()
 const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
+const picking=ref<InstanceType<typeof OrderPicking>>()
 const tab=ref<'products'|'low-stock'|'chat'|'orders'|'after-sales'>(isOps.value?'products':'chat')
 const lowStockRefresh=ref(0)
 const afterSaleOrder=ref('')
@@ -372,8 +374,15 @@ function exit(){
       </form>
       <p v-if="orderSearchError" role="alert">{{ orderSearchError }}</p>
       <OrderPager v-if="!selectedOrderId" :scope="mode" />
+      <OrderPicking v-if="isOps" ref="picking" :key="session.account?.id" :orders="current" />
       <article v-for="order in current" :key="order.id" class="commerce-panel staff-row">
-        <span>订单 {{ order.id }} · {{ order.statusLabel }} · {{ priceLabel(order.total) }}</span>
+        <div class="order-summary">
+          <label v-if="isOps && order.status===20">
+            <input type="checkbox" :aria-label="'选入拣货单 ' + order.id" :checked="picking?.selected.includes(order.id)"
+              :disabled="picking?.disabled(order.id)" @change="picking?.toggle(order.id)" /> 拣货
+          </label>
+          <span>订单 {{ order.id }} · {{ order.statusLabel }} · {{ priceLabel(order.total) }}</span>
+        </div>
         <div class="staff-order-actions">
           <button v-if="isOps&&order.status===20" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'ship'}">录入物流并发货</button>
           <button v-else-if="isOps&&[30,50].includes(order.status)" class="demo-btn" :disabled="busy" @click="shipmentOrder={id:order.id,mode:'view'}">查看物流</button>
@@ -407,6 +416,8 @@ function exit(){
 .staff-product-search,.staff-catalog-pager{display:flex;align-items:center;gap:8px}
 .staff-product-search{width:310px}
 .staff-order-search{display:flex;gap:8px;flex-wrap:wrap}
+.order-summary { display:flex; gap:10px; align-items:center; flex-wrap:wrap; overflow-wrap:anywhere; }
+.order-summary label { white-space:nowrap; cursor:pointer; color:var(--mall-accent); }
 .staff-order-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .staff-order-search :deep(.el-input){width:min(100%,260px)}
 .staff-chat form{display:flex;gap:8px}
