@@ -6,8 +6,10 @@ import HomeCarousel from '@/components/storefront/HomeCarousel.vue'
 import ProductIllustration from '@/components/storefront/ProductIllustration.vue'
 import StoreIcon from '@/components/storefront/StoreIcon.vue'
 import ProductActions from '@/components/storefront/ProductActions.vue'
+import SearchAlternatives from '@/components/storefront/SearchAlternatives.vue'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import { errorText } from '@/api/http'
+import { catalogParams } from '@/data/catalogSearch'
 import { brands, browseProducts, categories, findShop, priceLabel, type DemoProduct } from '@/data/storefront'
 
 const route = useRoute()
@@ -17,10 +19,9 @@ const catalog = { name: 'home', hash: '#catalog' } as const
 const selectedCategory = computed(() =>
   categories.find((category) => category.id === route.query.category),
 )
-const keyword = computed(() =>
-  typeof route.query.keyword === 'string' ? route.query.keyword.trim() : '',
-)
-const onlyNew = computed(() => route.query.collection === 'new')
+const search = computed(() => catalogParams(route.query))
+const keyword = computed(() => search.value.q)
+const onlyNew = computed(() => search.value.recent)
 const selectedShop = computed(() => findShop(route.query.shop))
 const filtered = computed(() =>
   Boolean(selectedCategory.value || keyword.value || onlyNew.value || selectedShop.value ||
@@ -43,7 +44,6 @@ const loading = ref(false)
 const filterError=ref('')
 const filters=reactive({brand:'',min:'',max:'',sort:'new'})
 let request = 0
-function idParam(value: unknown){return typeof value==='string'?value:undefined}
 function cents(value:string){
   const amount=value.trim()
   if(!amount)return undefined
@@ -68,16 +68,14 @@ async function loadPage(more=false){
   loading.value=true
   if(!more){products.value=[];nextCursor.value=null}
   try {
-    const page=await browseProducts({q:keyword.value||undefined, category:idParam(route.query.category),
-      shop:idParam(route.query.shop), brand:idParam(route.query.brand),minCents:idParam(route.query.minCents),
-      maxCents:idParam(route.query.maxCents),sort:idParam(route.query.sort),recent:onlyNew.value, before})
+    const page=await browseProducts({ ...search.value, before })
     if(current===request){products.value=more?[...products.value,...page.items]:page.items;nextCursor.value=page.nextCursor}
   }catch(e:unknown){if(current===request) error.value=errorText(e)}
   finally{if(current===request) loading.value=false}
 }
 watch(()=>route.query,()=>{
-  filters.brand=idParam(route.query.brand)??''
-  filters.sort=idParam(route.query.sort)??'new'
+  filters.brand=search.value.brand??''
+  filters.sort=search.value.sort??'new'
   filters.min=typeof route.query.minCents==='string'?String(Number(route.query.minCents)/100):''
   filters.max=typeof route.query.maxCents==='string'?String(Number(route.query.maxCents)/100):''
   void loadPage()
@@ -160,7 +158,7 @@ watch(()=>route.query,()=>{
           </div>
         </li>
       </ul>
-      <p v-else-if="!loading && !error" class="empty-result" role="status">没有找到匹配的商品，可以换个关键词试试。</p>
+      <SearchAlternatives v-else-if="!loading && !error" :key="route.fullPath" :query="route.query" class="empty-result" />
       <p v-if="nextCursor" class="catalog-pager">
         <button type="button" class="demo-btn" :disabled="loading" @click="loadPage(true)">{{ loading ? '正在加载…' : '加载更多商品' }}</button>
       </p>
