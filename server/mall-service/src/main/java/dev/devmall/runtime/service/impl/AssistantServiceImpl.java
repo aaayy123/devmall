@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -213,25 +212,26 @@ public class AssistantServiceImpl implements AssistantService {
     }
 
     private Answer search(String keyword, Long budget, String note, String source, boolean reusable) {
-        var options = products.shoppingOptions(store.requiredShop(), keyword);
-        var available = stock.availableQuantities(options.stream().map(row -> Ids.read(row.skuId())).toList()).stream()
-            .filter(row -> row.available() > 0).map(StockMapper.Quantity::sku).collect(Collectors.toSet());
-        var inStock = options.stream().filter(row -> available.contains(Ids.read(row.skuId()))).toList();
-        var cards = inStock.stream().filter(row -> budget == null || row.salePrice() <= budget).limit(5)
-            .map(row -> new Card("product-detail", row.id(), row.skuId(), row.name(),
-                row.spec() + " · ¥" + BigDecimal.valueOf(row.salePrice(), 2))).toList();
+        var options = ShoppingStock.find(products, stock, store.requiredShop(), keyword, budget);
+        var cards = options.available();
         if (budget != null) note += "预算上限 ¥" + BigDecimal.valueOf(budget, 2) + "。";
         Long next = null;
-        if (inStock.isEmpty()) {
-            note += options.size() == 60 ? "价格最低的 60 个匹配规格里暂无现货。试试换个关键词。"
-                : "这次没有找到匹配的现货。试试缩短关键词。";
-        } else if (cards.isEmpty()) {
-            next = inStock.getFirst().salePrice();
+        if (!cards.isEmpty()) {
+            note += "以下规格查询时有货，按价格从低到高排列。";
+        } else if (options.overBudget() != null) {
+            next = options.overBudget();
             note += "预算内暂无现货。当前最低现货价 ¥" + BigDecimal.valueOf(next, 2)
                 + "，还差 ¥" + BigDecimal.valueOf(next - budget, 2) + "。";
             if (next > 9_999_999_999L) next = null;
+        } else if (options.truncated()) {
+            note += "价格最低的 300 个匹配规格里未找到现货。试试更具体的关键词。";
         } else {
-            note += "以下规格查询时有货，按价格从低到高排列。";
+            note += "未找到符合条件的现货。";
+        }
+        if (cards.isEmpty() && !options.waiting().isEmpty()) {
+            note += "以下规格目前缺货，打开详情可自行订阅到货提醒。";
+            cards = options.waiting();
+            source = "缺货规格";
         }
         return new Answer(note, cards, source, reusable ? new Search(keyword, budget, next) : null, null);
     }

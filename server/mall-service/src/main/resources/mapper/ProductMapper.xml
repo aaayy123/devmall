@@ -89,11 +89,14 @@
 
     <select id="shoppingOptions" resultMap="Row">
         <include refid="base"/> AND p.shop_id=#{shop}
+        <if test="afterPrice != null and afterSku != null">
+            AND (s.sale_price&gt;#{afterPrice} OR (s.sale_price=#{afterPrice} AND s.id&gt;#{afterSku}))
+        </if>
         <if test="keyword != ''">
             AND (LOCATE(#{keyword},p.name)&gt;0 OR LOCATE(#{keyword},s.spec_label)&gt;0 OR LOCATE(#{keyword},p.summary)&gt;0
                  OR EXISTS (SELECT 1 FROM category c WHERE c.id=p.category_id AND c.is_deleted=0 AND c.status=1 AND LOCATE(#{keyword},c.name)&gt;0))
         </if>
-        ORDER BY s.sale_price,s.id LIMIT 60
+        ORDER BY s.sale_price,s.id LIMIT 61
     </select>
 
     <select id="bySku" resultMap="Row">
