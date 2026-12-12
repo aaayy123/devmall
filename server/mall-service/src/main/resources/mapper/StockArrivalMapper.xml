@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.StockArrivalMapper">
+    <resultMap id="State" type="dev.devmall.runtime.mapper.StockArrivalMapper$State">
+        <constructor>
+            <arg column="subscribed" javaType="_boolean"/>
+            <arg column="available" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Waiting" type="dev.devmall.runtime.mapper.StockArrivalMapper$Waiting">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="spec_label" javaType="string"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="WaitingCount" type="dev.devmall.runtime.mapper.StockArrivalMapper$WaitingCount">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="waiters" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="Notice" type="dev.devmall.runtime.mapper.StockArrivalMapper$Notice">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="spec_label" javaType="string"/>
+            <arg column="notified_at" javaType="java.sql.Timestamp"/>
+            <arg column="seen" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="state" resultMap="State">
+        SELECT EXISTS(SELECT 1 FROM stock_arrival_subscription
+                      WHERE sku_id=#{sku} AND pending=1 AND shop_id=#{shop} AND user_id=#{user}) AS subscribed,
+               available_qty &gt; 0 AS available
+        FROM stock WHERE sku_id=#{sku}
+    </select>
+    <insert id="subscribe">
+        INSERT INTO stock_arrival_subscription(id,shop_id,product_id,sku_id,user_id,product_name,spec_label)
+        VALUES (#{s.id},#{s.shop},#{s.product},#{s.sku},#{s.user},#{s.name},#{s.spec})
+    </insert>
+    <delete id="cancel">
+        DELETE FROM stock_arrival_subscription
+        WHERE sku_id=#{sku} AND pending=1 AND shop_id=#{shop} AND user_id=#{user} AND product_id=#{product}
+        <if test="id != null">AND id=#{id}</if>
+    </delete>
+    <select id="waiting" resultMap="Waiting">
+        SELECT id,product_id,sku_id,product_name,spec_label FROM stock_arrival_subscription
+        WHERE user_id=#{user} AND shop_id=#{shop} AND pending=1
+        <if test="before != null">AND id &lt; #{before}</if>
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <select id="waitingCounts" resultMap="WaitingCount">
+        SELECT sku_id,COUNT(*) AS waiters FROM stock_arrival_subscription
+        WHERE shop_id=#{shop} AND pending=1
+        <choose>
+            <when test="skus != null and !skus.isEmpty()">
+                AND sku_id IN <foreach collection="skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+        GROUP BY sku_id
+    </select>
+    <update id="notifyAvailable">
+        UPDATE stock_arrival_subscription SET notified_at=UTC_TIMESTAMP(3)
+        WHERE sku_id=#{sku} AND pending=1
+    </update>
+    <select id="notices" resultMap="Notice">
+        SELECT id,product_id,sku_id,product_name,spec_label,notified_at,read_at IS NOT NULL AS seen
+        FROM stock_arrival_subscription
+        WHERE user_id=#{user} AND shop_id=#{shop} AND notified_at IS NOT NULL
+        <if test="id != null">AND id=#{id}</if>
+        ORDER BY notified_at DESC,id DESC LIMIT 50
+    </select>
+    <update id="markRead">
+        UPDATE stock_arrival_subscription SET read_at=UTC_TIMESTAMP(3)
+        WHERE user_id=#{user} AND shop_id=#{shop} AND id=#{id} AND notified_at IS NOT NULL AND read_at IS NULL
+    </update>
+</mapper>

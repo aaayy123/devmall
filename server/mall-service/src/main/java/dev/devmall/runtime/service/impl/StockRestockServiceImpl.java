@@ -3,6 +3,8 @@ package dev.devmall.runtime.service.impl;
 import dev.devmall.runtime.common.Fault;
 import dev.devmall.runtime.common.Ids;
 import dev.devmall.runtime.common.Secrets;
+import dev.devmall.runtime.mapper.StockArrivalMapper;
+import dev.devmall.runtime.mapper.StockArrivalMapper.WaitingCount;
 import dev.devmall.runtime.mapper.StockRestockCatalogMapper;
 import dev.devmall.runtime.mapper.StockRestockMapper;
 import dev.devmall.runtime.mapper.StockRestockMapper.Adjustment;
@@ -32,14 +34,16 @@ public class StockRestockServiceImpl implements StockRestockService {
     private final StorePolicy policy;
     private final StockRestockCatalogMapper catalog;
     private final StockRestockMapper stock;
+    private final StockArrivalMapper arrivals;
     private final TransactionTemplate transactions;
     private final Ids ids;
 
     public StockRestockServiceImpl(StorePolicy policy, StockRestockCatalogMapper catalog, StockRestockMapper stock,
-            @Qualifier("stockTx") TransactionTemplate transactions, Ids ids) {
+            @Qualifier("stockTx") TransactionTemplate transactions, Ids ids, StockArrivalMapper arrivals) {
         this.policy = policy;
         this.catalog = catalog;
         this.stock = stock;
+        this.arrivals = arrivals;
         this.transactions = transactions;
         this.ids = ids;
     }
@@ -69,6 +73,8 @@ public class StockRestockServiceImpl implements StockRestockService {
             var skus = balances.stream().map(Balance::sku).toList();
             var live = catalog.liveVariants(shop, skus).stream()
                 .collect(Collectors.toMap(StockRestockCatalogMapper.LiveVariant::sku, Function.identity()));
+            var waiting = arrivals.waitingCounts(shop, skus.stream().filter(live::containsKey).toList()).stream()
+                .collect(Collectors.toMap(WaitingCount::sku, WaitingCount::count));
             for (var balance : balances) {
                 var row = live.get(balance.sku());
                 if (row == null) continue;
@@ -76,7 +82,7 @@ public class StockRestockServiceImpl implements StockRestockService {
                     return new LowStockPage(items, items.getLast().skuId());
                 }
                 items.add(new LowStockItem(Long.toString(row.product()), row.name(), Long.toString(row.sku()),
-                    row.spec(), balance.available(), balance.reserved()));
+                    row.spec(), balance.available(), balance.reserved(), waiting.getOrDefault(row.sku(), 0L)));
             }
             if (balances.size() < LOW_STOCK_BATCH_SIZE) break;
             afterSku = balances.getLast().sku();
@@ -118,6 +124,7 @@ public class StockRestockServiceImpl implements StockRestockService {
                 long capacity = stock.lockCapacity(sku).orElseThrow(() -> Fault.conflict("STOCK_NOT_INITIALIZED"));
                 if (capacity > MAX_CAPACITY - quantity) throw Fault.conflict("STOCK_CAPACITY_LIMIT");
                 if (stock.addToStock(sku, quantity, MAX_CAPACITY) != 1) throw Fault.unavailable();
+                arrivals.notifyAvailable(sku);
                 return stock.find(shop, actor, key).map(StockRestockServiceImpl::entry).orElseThrow(Fault::unavailable);
             }));
         } catch (DuplicateClaim collision) {
@@ -166,6 +173,7 @@ public class StockRestockServiceImpl implements StockRestockService {
                 if (balance.available() != availableBefore) throw Fault.conflict("STOCK_ADJUSTMENT_STALE");
                 if (balance.capacity() + quantity > MAX_CAPACITY) throw Fault.conflict("STOCK_CAPACITY_LIMIT");
                 if (stock.adjustStock(sku, quantity, availableBefore) != 1) throw Fault.unavailable();
+                if (quantity > 0 && availableBefore == 0) arrivals.notifyAvailable(sku);
                 return stock.findAdjustment(shop, actor, key).map(StockRestockServiceImpl::adjustmentEntry)
                     .orElseThrow(Fault::unavailable);
             }));

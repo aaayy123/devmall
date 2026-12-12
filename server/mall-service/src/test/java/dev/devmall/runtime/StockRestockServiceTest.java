@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import dev.devmall.runtime.common.Fault;
 import dev.devmall.runtime.common.Ids;
+import dev.devmall.runtime.mapper.StockArrivalMapper;
 import dev.devmall.runtime.mapper.StockRestockCatalogMapper;
 import dev.devmall.runtime.mapper.StockRestockMapper;
 import dev.devmall.runtime.mapper.StockRestockMapper.Balance;
@@ -39,7 +40,8 @@ class StockRestockServiceTest {
     private final StockRestockMapper stock = mock(StockRestockMapper.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final Ids ids = mock(Ids.class);
-    private final StockRestockServiceImpl service = new StockRestockServiceImpl(policy, catalog, stock, tx, ids);
+    private final StockArrivalMapper arrivals = mock(StockArrivalMapper.class);
+    private final StockRestockServiceImpl service = new StockRestockServiceImpl(policy, catalog, stock, tx, ids, arrivals);
 
     @BeforeEach void setup() {
         when(policy.requiredShop()).thenReturn(11L);
@@ -79,12 +81,16 @@ class StockRestockServiceTest {
             .mapToObj(id -> new StockRestockCatalogMapper.LiveVariant(id, 21, "商品", "规格" + id)).toList();
         when(catalog.liveVariants(11, eligible.stream().map(Balance::sku).toList())).thenReturn(visible);
         when(catalog.liveVariants(11, List.of(131L))).thenReturn(List.of(visible.getFirst()));
+        when(arrivals.waitingCounts(11, eligible.stream().map(Balance::sku).toList()))
+            .thenReturn(List.of(new StockArrivalMapper.WaitingCount(101, 4)));
 
         var page = service.lowStock(2, 0);
         assertEquals(30, page.items().size());
         assertEquals("101", page.items().getFirst().skuId());
         assertEquals(2, page.items().getFirst().availableQty());
         assertEquals(3, page.items().getFirst().reservedQty());
+        assertEquals(4, page.items().getFirst().waitingCount());
+        assertEquals(0, page.items().getLast().waitingCount());
         assertEquals("130", page.nextSku());
         var last = service.lowStock(2, Long.parseLong(page.nextSku()));
         assertEquals(1, last.items().size());
@@ -113,11 +119,12 @@ class StockRestockServiceTest {
         when(stock.lockCapacity(31)).thenReturn(Optional.of(CAPACITY_LIMIT - 5));
         when(stock.addToStock(31, 5, CAPACITY_LIMIT)).thenReturn(1);
         assertEquals(new Entry("51", 5, "补货", 1234, "41"), service.restock(41, 21, 31, "key", "nonce", 5, " 补货 "));
-        var sequence = inOrder(stock);
+        var sequence = inOrder(stock, arrivals);
         sequence.verify(stock).find(11, 41, "key");
         sequence.verify(stock).record(any());
         sequence.verify(stock).lockCapacity(31);
         sequence.verify(stock).addToStock(31, 5, CAPACITY_LIMIT);
+        sequence.verify(arrivals).notifyAvailable(31);
         sequence.verify(stock).find(11, 41, "key");
     }
 
@@ -131,6 +138,7 @@ class StockRestockServiceTest {
         assertEquals("STOCK_RESTOCK_CONFLICT", assertThrows(Fault.class,
             () -> service.restock(41, 21, 31, "key", "nonce", 6, "补货")).code);
         verify(stock, never()).lockCapacity(anyLong());
+        verifyNoInteractions(arrivals);
         verify(stock, never()).addToStock(anyLong(), anyLong(), anyLong());
     }
 

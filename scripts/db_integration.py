@@ -80,6 +80,7 @@ def test_history_and_accounts():
         rejects(lambda: q(db, "UPDATE stock_restock SET quantity=quantity WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM stock_restock WHERE 1=0"), 1142)
         assert q(db, "SELECT COUNT(*) FROM stock_adjustment") == ((0,),)
+        assert q(db, "SELECT COUNT(*) FROM stock_arrival_subscription") == ((0,),)
         rejects(lambda: q(db, "UPDATE stock_adjustment SET reason=reason WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM stock_adjustment WHERE 1=0"), 1142)
     with connect("order") as db:

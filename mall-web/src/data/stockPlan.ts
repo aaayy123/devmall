@@ -5,6 +5,7 @@ export interface LowStockItem {
   spec: string
   availableQty: number
   reservedQty: number
+  waitingCount: number
 }
 
 export function restockEstimate(item: LowStockItem, target: number, releasePercent: number) {

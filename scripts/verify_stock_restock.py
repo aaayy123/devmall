@@ -71,7 +71,7 @@ def main():
     assert low_stock_item(operator, sku, 0) is None
     assert low_stock_item(operator, sku, 1) == {
         "productId": pid, "name": seed["name"], "skuId": sku, "spec": seed["spec"],
-        "availableQty": 1, "reservedQty": 0,
+        "availableQty": 1, "reservedQty": 0, "waitingCount": 0,
     }
     assert operator.call(f"{inventory}?skuId={sku}") == operator.call(inventory)
     assert operator.call(f"{inventory}?skuId={other['skuId']}")["variants"] == []

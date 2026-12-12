@@ -21,6 +21,7 @@ class PersistenceConfig {
     @Bean AddressMapper addressMapper(DomainDatabase db){ return db.mapper("user",AddressMapper.class); }
     @Bean CartMapper cartMapper(DomainDatabase db){ return db.mapper("cart",CartMapper.class); }
     @Bean StockMapper stockMapper(DomainDatabase db){ return db.mapper("stock",StockMapper.class); }
+    @Bean StockArrivalMapper stockArrivalMapper(DomainDatabase db){ return db.mapper("stock",StockArrivalMapper.class); }
     @Bean StockInitializationMapper stockInitializationMapper(DomainDatabase db){ return db.mapper("stock",StockInitializationMapper.class); }
     @Bean StockRestockMapper stockRestockMapper(DomainDatabase db){ return db.mapper("stock",StockRestockMapper.class); }
     @Bean StockRestockCatalogMapper stockRestockCatalogMapper(DomainDatabase db){ return db.mapper("product",StockRestockCatalogMapper.class); }

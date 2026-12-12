@@ -32,7 +32,7 @@ const plan = computed(() => {
   const lines = estimates.value.flatMap(({ item, estimate }) => {
     if (!estimate?.quantity) return []
     const product = (item.name + ' · ' + item.spec).replace(/[\r\n\t]+/g, ' ')
-    return [`SKU ${item.skuId} ｜ ${product} ｜ 可售 ${item.availableQty}，预留 ${item.reservedQty}，拟补 ${estimate.quantity} 件`]
+    return [`SKU ${item.skuId} ｜ ${product} ｜ 可售 ${item.availableQty}，预留 ${item.reservedQty}，拟补 ${estimate.quantity} 件，等待到货 ${item.waitingCount} 人`]
   })
   if (!lines.length) return ''
   const title = `备货试算 · 第 ${cursors.value.length + 1} 页 · 可售 ≤ ${appliedThreshold.value} 件 · 目标 ${target.value} 件 · 假设预留释放 ${releasePercent.value}%`
@@ -117,6 +117,7 @@ onUnmounted(() => request?.abort())
             <div class="stock-quantity">
               <strong>可售 {{ item.availableQty }} 件</strong>
               <span>预留 {{ item.reservedQty }} 件</span>
+              <span v-if="item.waitingCount">等待到货 {{ item.waitingCount }} 人</span>
             </div>
             <div v-if="estimate" class="stock-quantity">
               <strong class="stock-gap">{{ estimate.quantity ? '拟补 ' + estimate.quantity + ' 件' : '无需补货' }}</strong>

@@ -31,6 +31,7 @@ export type AddressInput = Omit<Address, 'id'|'isDefault'>
 export interface Notice {
   id: string; title: string; content: string; read: boolean; createdAt: number
   afterSale?: { orderId: string; caseId: string; status: 'APPROVED' | 'REJECTED' | 'COMPLETED' }
+  arrival?: { productId: string; skuId: string }
 }
 export type OrderScope = 'customer' | 'merchant' | 'admin' | 'operator' | 'support'
 interface OrderPage { status?: number; next: string | null; loading: boolean; request: number }

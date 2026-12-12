@@ -8,8 +8,10 @@ public interface MessageService {
     record Entry(String id,String shopId,String customerId,String sender,String text,String productId,long sentAt) {}
     record Thread(String id,String name,List<Entry> messages) {}
     record AfterSaleLink(String orderId, String caseId, OrderAfterSaleService.Status status) {}
+    record ArrivalLink(String productId, String skuId) {}
     record Notice(String id, String title, String content, boolean read, long createdAt,
-                  @JsonInclude(JsonInclude.Include.NON_NULL) AfterSaleLink afterSale) {}
+                  @JsonInclude(JsonInclude.Include.NON_NULL) AfterSaleLink afterSale,
+                  @JsonInclude(JsonInclude.Include.NON_NULL) ArrivalLink arrival) {}
 
     List<Entry> buyer(long user,long shop);
     List<Entry> buyerSend(long user,long shop,MessageInput in);

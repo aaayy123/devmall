@@ -3,6 +3,7 @@ package dev.devmall.runtime.service.impl;
 import dev.devmall.runtime.service.StockService;
 import dev.devmall.runtime.common.Fault;
 import dev.devmall.runtime.common.Ids;
+import dev.devmall.runtime.mapper.StockArrivalMapper;
 import dev.devmall.runtime.mapper.StockMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -16,7 +17,15 @@ public class StockServiceImpl implements StockService {
     private final StockMapper stockMapper;
     private final TransactionTemplate transactions;
     private final Ids ids;
-    public StockServiceImpl(StockMapper stockMapper, @Qualifier("stockTx") TransactionTemplate transactions,Ids ids){this.stockMapper=stockMapper;this.transactions=transactions;this.ids=ids;}
+    private final StockArrivalMapper arrivals;
+
+    public StockServiceImpl(StockMapper stockMapper, @Qualifier("stockTx") TransactionTemplate transactions,
+            Ids ids, StockArrivalMapper arrivals) {
+        this.stockMapper = stockMapper;
+        this.transactions = transactions;
+        this.ids = ids;
+        this.arrivals = arrivals;
+    }
 
     private void requireLive(Timestamp deadline){
         if(!stockMapper.before(deadline)) throw Fault.conflict("ORDER_EXPIRED");
@@ -72,6 +81,7 @@ public class StockServiceImpl implements StockService {
                 if(current.status()==expected) continue;
                 if(current.status()!=0 || stockMapper.moveFromReserved(item.sku(),item.quantity(),paid)!=1)
                     throw Fault.unavailable();
+                if (!paid) arrivals.notifyAvailable(item.sku());
                 stockMapper.reservationState(order,item.sku(),expected);
                 log(order,item.sku(),paid?2:3,paid?0:item.quantity());
             }

@@ -10,7 +10,8 @@ public interface StockRestockService {
 
     record Variant(String id, String spec, Long capacityQty, Long availableQty, Long reservedQty, Long soldQty) {}
     record Inventory(List<Variant> variants, String nextSku) {}
-    record LowStockItem(String productId, String name, String skuId, String spec, long availableQty, long reservedQty) {}
+    record LowStockItem(String productId, String name, String skuId, String spec, long availableQty, long reservedQty,
+                        long waitingCount) {}
     record LowStockPage(List<LowStockItem> items, String nextSku) {}
     record Entry(String id, long quantity, String reason, long createdAt, String actorId) {}
     record History(List<Entry> entries, String nextCursor) {}
