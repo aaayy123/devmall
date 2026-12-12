@@ -15,7 +15,7 @@ public final class MigrationRunner {
     private static final Set<String> ITERATION_AUDITS = Set.of(
         "catalog_draft_command", "stock_initialization", "catalog_publication", "catalog_edit", "catalog_taxonomy_audit",
         "stock_restock", "stock_adjustment", "order_shipment", "order_after_sale_event", "order_after_sale_completion",
-        "order_after_sale_notice_read");
+        "order_after_sale_notice_read", "order_review", "order_review_decision", "ai_guide_revision");
     private static String env(String key, String fallback) {
         return System.getenv().getOrDefault(key, fallback);
     }

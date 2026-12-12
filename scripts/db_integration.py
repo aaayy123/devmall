@@ -96,6 +96,17 @@ def test_history_and_accounts():
         assert q(db, "SELECT COUNT(*) FROM order_after_sale_notice_read") == ((0,),)
         rejects(lambda: q(db, "UPDATE order_after_sale_notice_read SET read_at=read_at WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM order_after_sale_notice_read WHERE 1=0"), 1142)
+        for table in ("order_review", "order_review_decision"):
+            assert q(db, f"SELECT COUNT(*) FROM {table}") == ((0,),)
+            rejects(lambda: q(db, f"UPDATE {table} SET create_time=create_time WHERE 1=0"), 1142)
+            rejects(lambda: q(db, f"DELETE FROM {table} WHERE 1=0"), 1142)
+    with connect("ai") as db:
+        assert q(db, "SELECT COUNT(*) FROM ai_guide_revision") == ((0,),)
+        rejects(lambda: q(db, "UPDATE ai_guide_revision SET title=title WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM ai_guide_revision WHERE 1=0"), 1142)
+    with connect("user") as db:
+        assert q(db, "SELECT COUNT(*) FROM user_recent_view") == ((0,),)
+        assert q(db, "SELECT COUNT(*) FROM user_recent_preference") == ((0,),)
     assert re.fullmatch(r"8\.0\..*", str(server_version()))
 
 def server_version():
