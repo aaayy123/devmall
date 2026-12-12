@@ -7,10 +7,12 @@ from refinement_fixtures import Client, idem
 from verify_order_after_sale import verify_after_sales, verify_unpaid
 
 
-def main():
-    guest, buyer, other, operator, support = (Client() for _ in range(5))
+def main(other=None):
+    guest, buyer, operator, support = (Client() for _ in range(4))
     buyer.login("dev-buyer", "DevBuyer-2026!")
-    other.fresh()
+    if other is None:
+        other = Client()
+        other.fresh()
     operator.login("dev-operator", "DevOperator-2026!")
     support.login("dev-support", "DevSupport-2026!")
     product = operator.call("/operations/products/drafts", "POST", {

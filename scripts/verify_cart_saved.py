@@ -6,9 +6,12 @@ from uuid import uuid4
 from refinement_fixtures import Client, idem, sql
 
 
-def main():
-    guest, buyer, other, operator = (Client() for _ in range(4))
-    owner = buyer.fresh()["id"]
+def main(buyer=None):
+    guest, other, operator = (Client() for _ in range(3))
+    if buyer is None:
+        buyer = Client()
+        buyer.fresh()
+    owner = buyer.call("/account")["id"]
     other.login("dev-buyer", "DevBuyer-2026!")
     operator.login("dev-operator", "DevOperator-2026!")
     name = "暂存验收-" + uuid4().hex[:10]

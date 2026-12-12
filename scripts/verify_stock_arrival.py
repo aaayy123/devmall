@@ -47,11 +47,15 @@ def make_product(operator, buyer):
     return product, original, sku
 
 
-def main():
-    guest, operator, buyer, other = (Client() for _ in range(4))
+def main(buyer=None, other=None):
+    guest, operator = Client(), Client()
     operator.login("dev-operator", "DevOperator-2026!")
-    buyer.fresh()
-    other.fresh()
+    if buyer is None:
+        buyer = Client()
+        buyer.fresh()
+    if other is None:
+        other = Client()
+        other.fresh()
     product, original, sku = make_product(operator, buyer)
     root = f"/operations/products/{product}"
     availability = f"/products/{product}/skus/{sku}/arrival"
