@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '@/components/storefront/AppNavbar.vue'
 
 const route = useRoute()
+const catalogPage = computed(() => route.name === 'home' || route.name === 'product-detail')
+const compactLayout = computed(() => catalogPage.value || Boolean(route.meta.commercePage))
 </script>
 
 <template>
-  <div class="storefront" :class="{ 'storefront--commerce': route.meta.commercePage }">
+  <div class="storefront" :class="{ 'storefront--commerce': compactLayout, 'storefront--catalog': catalogPage }">
     <a href="#main-content" class="skip-link">跳到主要内容</a>
-    <AppNavbar :commerce-page="Boolean(route.meta.commercePage)" />
+    <AppNavbar :commerce-page="compactLayout" />
     <main id="main-content" tabindex="-1">
       <RouterView />
     </main>
@@ -88,6 +91,38 @@ main {
     min-height: 64px;
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+  .storefront--catalog :deep(.site-header.commerce-nav) {
+    height: 100px;
+  }
+  .storefront--catalog :deep(.commerce-nav .nav-inner) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: 50px 40px;
+    gap: 0 6px;
+    height: 99px;
+  }
+  .storefront--catalog :deep(.nav-actions) {
+    justify-self: end;
+  }
+  .storefront--catalog :deep(.commerce-nav .nav-search) {
+    display: flex;
+    grid-area: 2 / 1 / 3 / -1;
+    max-width: none;
+    width: 100%;
+    height: 40px;
+    padding-left: 0;
+    gap: 0;
+  }
+  .storefront--catalog :deep(.nav-search input) {
+    font-size: 16px;
+  }
+  .storefront--catalog :deep(.nav-search button) {
+    width: 40px;
+    height: 100%;
+  }
+  .storefront--catalog .footer-inner {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }
 }
 </style>

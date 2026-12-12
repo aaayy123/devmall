@@ -43,6 +43,7 @@ const products = ref<DemoProduct[]>([])
 const nextCursor = ref<string | null>(null)
 const error = ref('')
 const loading = ref(false)
+const filterOpen = ref(false)
 const filterError=ref('')
 const filters=reactive({brand:'',min:'',max:'',sort:'new'})
 let request = 0
@@ -80,6 +81,8 @@ watch(()=>route.query,()=>{
   filters.sort=search.value.sort??'new'
   filters.min=typeof route.query.minCents==='string'?String(Number(route.query.minCents)/100):''
   filters.max=typeof route.query.maxCents==='string'?String(Number(route.query.maxCents)/100):''
+  filterOpen.value = Boolean(filters.brand || filters.min || filters.max || filters.sort !== 'new')
+  filterError.value = ''
   void loadPage()
 },{immediate:true})
 </script>
@@ -114,7 +117,7 @@ watch(()=>route.query,()=>{
       <HomeCarousel />
     </div>
 
-    <section id="catalog" class="catalog" aria-labelledby="catalog-title">
+    <section id="catalog" class="catalog" :class="{ 'catalog-target': route.hash === '#catalog' }" aria-labelledby="catalog-title">
       <div class="catalog-heading">
         <div>
           <h2 id="catalog-title">{{ title }}</h2>
@@ -129,10 +132,16 @@ watch(()=>route.query,()=>{
             }}
           </p>
         </div>
-        <RouterLink v-if="filtered" :to="catalog" class="catalog-reset">清除筛选</RouterLink>
-        <span v-else class="modest-badge">商城商品</span>
+        <div class="catalog-actions">
+          <button type="button" class="catalog-reset mobile-filters" :aria-expanded="filterOpen"
+            aria-controls="catalog-filters" @click="filterOpen = !filterOpen">
+            {{ filterOpen ? '收起筛选' : '筛选' }}
+          </button>
+          <RouterLink v-if="filtered" :to="catalog" class="catalog-reset">清除筛选</RouterLink>
+          <span v-else class="modest-badge">商城商品</span>
+        </div>
       </div>
-      <form class="catalog-filters" @submit.prevent="applyFilters">
+      <form id="catalog-filters" class="catalog-filters" :class="{ 'filters-open': filterOpen }" @submit.prevent="applyFilters">
         <label>品牌 <select v-model="filters.brand"><option value="">全部品牌</option><option v-for="b in brands" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
         <label>最低价（元） <input v-model="filters.min" inputmode="decimal" maxlength="12"/></label>
         <label>最高价（元） <input v-model="filters.max" inputmode="decimal" maxlength="12"/></label>
@@ -291,6 +300,8 @@ watch(()=>route.query,()=>{
   gap: 14px;
   margin-bottom: 15px;
 }
+.catalog-actions { display: flex; gap: 6px; flex: none; }
+.mobile-filters { display: none; }
 .catalog-heading h2 {
   margin: 0;
   color: var(--mall-ink);
@@ -392,5 +403,74 @@ watch(()=>route.query,()=>{
   background: var(--mall-surface);
   color: var(--mall-muted);
   text-align: center;
+}
+@media (max-width: 959px) {
+  .home { padding-top: 14px; }
+  .home-feature { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .category-rail {
+    grid-template: auto auto / minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 94px;
+    gap: 6px;
+    padding: 6px 10px 10px;
+  }
+  .rail-heading { margin: 0; padding: 0; border: none; }
+  .rail-heading p { font-size: 15px; }
+  .rail-heading span, .category-tile small, .tile-icon { display: none; }
+  .rail-all { grid-area: 1 / 2; margin: 0; border: none; padding: 8px 4px; background: none; font-size: 13px; }
+  .rail-list { grid-column: 1 / -1; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .category-tile { justify-content: center; min-height: 38px; padding: 5px; background: var(--mall-canvas); text-align: center; overflow-wrap: anywhere; }
+  .category-tile strong { font-size: 13px; font-weight: 600; }
+  .home-feature :deep(.feature-carousel) { min-height: 270px; }
+  .home-feature :deep(.feature-copy) { padding-block: 20px 66px; overflow-wrap: anywhere; }
+  .home-feature :deep(.feature-kicker) { margin-bottom: 10px; }
+  .home-feature :deep(.feature-copy p) { margin: 10px 0 14px; font-size: 14px; }
+  .home-feature :deep(.carousel-controls) { bottom: 14px; }
+  // Leave room for the second search row below the router's 78px catalog offset.
+  .catalog { margin-top: 0; padding-top: 32px; overflow-wrap: anywhere; }
+  .catalog-target { min-height: calc(100dvh - 78px); }
+  .catalog-heading h2 { font-size: 23px; }
+  .catalog-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+  .catalog-filters label { display: grid; gap: 5px; color: var(--mall-muted); font-size: 13px; }
+  .catalog-filters input, .catalog-filters select { min-width: 0; width: 100%; max-width: none; height: 40px; color: var(--mall-ink); font-size: 16px; }
+  .catalog-filters span { grid-column: 1 / -1; }
+  .catalog-filters button { min-height: 40px; }
+  .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .product-copy { min-width: 0; padding: 12px; }
+  .product-copy :deep(.product-buttons .demo-btn) { min-height: 36px; }
+  .product-copy :deep(.product-action-foot .demo-link) { display: inline-flex; align-items: center; min-height: 30px; }
+}
+@media (max-width: 699px) {
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rail-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .category-rail { min-height: 138px; }
+  .catalog-heading { flex-wrap: wrap; gap: 8px; }
+  .catalog-heading > div:first-child { flex: 1 1 135px; }
+  .catalog-actions { flex-wrap: wrap; }
+  .catalog-actions .modest-badge, .catalog-filters:not(.filters-open) { display: none; }
+  .mobile-filters, .catalog-reset { display: inline-flex; align-items: center; min-height: 38px; padding-inline: 8px; }
+  .mobile-filters { color: var(--mall-accent); }
+  .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog-filters button { grid-column: 1 / -1; }
+  .home-feature :deep(.feature-caption), .home-feature :deep(.feature-kicker) { display: none; }
+  .home-feature :deep(.feature-carousel) { min-height: 216px; }
+  .home-feature :deep(.feature-slide) { grid-template-columns: 61% 39%; }
+  .home-feature :deep(.feature-copy) { padding: 18px 0 64px 14px; }
+  .home-feature :deep(.feature-copy h1) { font-size: clamp(21px, 5.6vw, 28px); }
+  .home-feature :deep(.feature-copy p) { font-size: 13px; line-height: 1.5; }
+  .home-feature :deep(.feature-actions) { gap: 6px; flex-wrap: wrap; }
+  .home-feature :deep(.feature-actions a) { padding-inline: 7px; font-size: 13px; min-height: 36px; }
+  .home-feature :deep(.feature-visual) { left: 60%; }
+  .home-feature :deep(.carousel-controls) { left: 14px; max-width: calc(100% - 28px); }
+  .home-feature :deep(.slide-picker) { overflow-x: auto; }
+  .home-feature :deep(.slide-dot), .home-feature :deep(.control-button) { flex: none; }
+}
+@media (max-width: 459px) {
+  .product-grid { grid-template-columns: minmax(0, 1fr); }
+  .product-card { display: grid; grid-template-columns: 31% minmax(0, 1fr); }
+  .product-image { height: 100%; }
+  .product-copy { padding: 10px; }
+  .product-copy :deep(.product-buttons .demo-btn) { padding-inline: 6px; }
+  .empty-result { padding: 22px 12px; }
 }
 </style>

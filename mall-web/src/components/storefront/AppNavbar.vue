@@ -704,6 +704,14 @@ async function signOut() {
   }
 }
 
+@media (min-width: 960px) and (max-width: 1039px) {
+  .nav-inner, .main-nav { gap: 8px; }
+  .store-brand { font-size: 21px; gap: 6px; }
+  .nav-actions { gap: 2px; }
+  .icon-link, .assistant-link { width: 30px; min-width: 30px; }
+  .register-link, .login-link { padding-inline: 8px; }
+  .nav-search { min-width: 90px; }
+}
 @media (max-width: 959px) {
   .site-header.commerce-nav {
     height: 54px;
