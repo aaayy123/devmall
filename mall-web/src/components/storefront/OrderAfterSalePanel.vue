@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { errorText, http } from '@/api/http'
 import AfterSaleDetails from '@/components/storefront/AfterSaleDetails.vue'
 import { afterSaleReasons, afterSaleStatuses, type AfterSaleDetail, type AfterSaleItem, type AfterSalePage,
-  type AfterSaleReason } from '@/data/afterSales'
+  type AfterSaleReason, type AfterSaleStatus } from '@/data/afterSales'
 
-const props = defineProps<{ orderId: string }>()
+const props = defineProps<{ orderId: string; linkedCase?: string; linkedStep?: AfterSaleStatus }>()
 const root = '/orders/' + encodeURIComponent(props.orderId) + '/after-sales'
 const abort = new AbortController()
 const entries = ref<AfterSaleItem[]>([])
 const next = ref<string | null>(null)
 const detail = ref<AfterSaleDetail>()
+const detailPanel = ref<HTMLElement>()
+const focusedId = ref(props.linkedCase)
 const canSubmit = ref(false)
 const reason = ref<AfterSaleReason | ''>('')
 const description = ref('')
@@ -42,6 +44,7 @@ async function loadList(more = false) {
 }
 
 async function loadDetail(id: string) {
+  focusedId.value = id
   loadingDetail.value = true
   detail.value = undefined
   try {
@@ -62,7 +65,7 @@ function view(id: string) {
 
 function refresh() {
   actionError.value = ''
-  const id = detail.value?.item.id
+  const id = focusedId.value
   void loadList()
   if (id) void loadDetail(id)
 }
@@ -112,7 +115,12 @@ async function withdraw() {
   }
 }
 
-onMounted(() => void loadList())
+onMounted(async () => {
+  if (!props.linkedCase) return loadList()
+  await Promise.all([loadList(), loadDetail(props.linkedCase)])
+  await nextTick()
+  if (focusedId.value === props.linkedCase) detailPanel.value?.focus()
+})
 onUnmounted(() => abort.abort())
 </script>
 
@@ -133,8 +141,8 @@ onUnmounted(() => abort.abort())
       </li>
     </ul>
     <button v-if="next" class="demo-btn" type="button" :disabled="loading || saving" @click="loadList(true)">查看更早申请</button>
-    <section v-if="detail" class="after-sale-detail" aria-label="售后申请详情">
-      <AfterSaleDetails :detail="detail" />
+    <section v-if="detail" ref="detailPanel" class="after-sale-detail" tabindex="-1" aria-label="售后申请详情">
+      <AfterSaleDetails :detail="detail" :highlight="detail.item.id === linkedCase ? linkedStep : undefined" />
       <button v-if="detail.item.status === 'PENDING'" class="demo-btn" type="button" :disabled="saving || loading"
         @click="withdraw">撤回申请</button>
     </section>

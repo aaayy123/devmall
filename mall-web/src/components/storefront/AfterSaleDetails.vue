@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { afterSaleReasons, afterSaleStatuses, type AfterSaleDetail } from '@/data/afterSales'
+import { afterSaleReasons, afterSaleStatuses, type AfterSaleDetail, type AfterSaleStatus } from '@/data/afterSales'
 
-defineProps<{ detail: AfterSaleDetail }>()
+defineProps<{ detail: AfterSaleDetail; highlight?: AfterSaleStatus }>()
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 </script>
 
@@ -26,6 +26,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeS
   <ol class="case-timeline">
     <li v-for="step in detail.timeline" :key="step.status">
       {{ step.status === 'PENDING' ? '提交申请' : afterSaleStatuses[step.status] }} · {{ dateFormat.format(step.time) }}
+      <strong v-if="step.status === highlight" class="notice-step">本次通知</strong>
     </li>
   </ol>
 </template>
@@ -35,4 +36,5 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeS
 .case-details dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .case-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .case-timeline { padding-inline-start: 20px; }
+.notice-step { margin-inline-start: 6px; color: var(--mall-accent); }
 </style>

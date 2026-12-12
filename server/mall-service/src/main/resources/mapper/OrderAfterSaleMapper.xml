@@ -20,6 +20,15 @@
             <arg column="create_time" javaType="java.sql.Timestamp"/>
         </constructor>
     </resultMap>
+    <resultMap id="Notice" type="dev.devmall.runtime.mapper.OrderAfterSaleMapper$Notice">
+        <constructor>
+            <arg column="case_id" javaType="_long"/>
+            <arg column="order_id" javaType="_long"/>
+            <arg column="status" javaType="dev.devmall.runtime.service.OrderAfterSaleService$Status"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+            <arg column="was_read" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
     <sql id="scope">
         WHERE a.shop_id=#{scope.shop}
         <if test="scope.owner != null">AND a.user_id=#{scope.owner}</if>
@@ -64,6 +73,27 @@
         <include refid="scope"/> AND a.id=#{id}
         ORDER BY CASE WHEN e.status='PENDING' THEN 0 ELSE 1 END
     </select>
+    <!-- Reuse the immutable audit records for both historical and newly reviewed cases. -->
+    <sql id="noticeEvents">
+        SELECT a.id AS case_id,a.order_id,e.status,e.create_time
+        FROM order_after_sale a JOIN order_after_sale_event e ON e.case_id=a.id
+        WHERE a.user_id=#{user} AND a.shop_id=#{shop} AND e.status IN ('APPROVED','REJECTED')
+        UNION ALL
+        SELECT a.id,a.order_id,'COMPLETED',d.completed_at
+        FROM order_after_sale a JOIN order_after_sale_completion d ON d.case_id=a.id
+        WHERE a.user_id=#{user} AND a.shop_id=#{shop}
+    </sql>
+    <select id="notices" resultMap="Notice">
+        SELECT n.case_id,n.order_id,n.status,n.create_time,r.read_at IS NOT NULL AS was_read
+        FROM (<include refid="noticeEvents"/>) n
+        LEFT JOIN order_after_sale_notice_read r ON r.case_id=n.case_id AND r.status=n.status AND r.user_id=#{user}
+        ORDER BY n.create_time DESC,n.case_id DESC,n.status DESC LIMIT 50
+    </select>
+    <insert id="markNoticeRead">
+        INSERT INTO order_after_sale_notice_read (case_id,status,user_id)
+        SELECT n.case_id,n.status,#{user} FROM (<include refid="noticeEvents"/>) n
+        WHERE n.case_id=#{caseId} AND n.status=#{status}
+    </insert>
     <insert id="submit">
         INSERT INTO order_after_sale (id,order_id,shop_id,user_id,request_key,reason,description,status)
         VALUES (#{row.id},#{row.order},#{row.shop},#{row.user},#{row.key},#{row.reason},#{row.description},'PENDING')

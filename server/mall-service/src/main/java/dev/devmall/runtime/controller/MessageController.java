@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import dev.devmall.runtime.dto.MessageInput;
 import java.util.*;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -45,9 +46,15 @@ public class MessageController {
         limits.hit("chat-user",jwt.getSubject(),35,60);
         return messages.supportSend(Ids.user(jwt),Ids.read(id),in);
     }
-    @GetMapping("/notifications") List<MessageService.Notice> notifications(@AuthenticationPrincipal Jwt jwt){return messages.notices(Ids.user(jwt));}
-    @PutMapping("/notifications/{id}/read") ResponseEntity<Void> read(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){
-        messages.read(Ids.user(jwt),Ids.read(id));return ResponseEntity.noContent().build();
+    @GetMapping("/notifications")
+    ResponseEntity<List<MessageService.Notice>> notifications(@AuthenticationPrincipal Jwt jwt) {
+        var notices = messages.notices(Ids.user(jwt), "CUSTOMER".equals(jwt.getClaimAsString("role")));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(notices);
+    }
+    @PutMapping("/notifications/{id}/read")
+    ResponseEntity<Void> read(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        messages.read(Ids.user(jwt), "CUSTOMER".equals(jwt.getClaimAsString("role")), id);
+        return ResponseEntity.noContent().build();
     }
     @GetMapping("/favorites") @PreAuthorize("hasRole('CUSTOMER')")
     public List<String> favorites(@AuthenticationPrincipal Jwt jwt){return messages.favorites(Ids.user(jwt));}

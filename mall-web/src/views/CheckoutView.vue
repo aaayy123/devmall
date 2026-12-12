@@ -17,6 +17,14 @@ const commerce=useDemoCommerce()
 const session=useDemoSession()
 const detail=computed(()=>route.name==='order-detail')
 const orderId=computed(()=>typeof route.params.receiptId==='string'?route.params.receiptId:'')
+const linkedCase = computed(() => {
+  const id = route.query.afterSale
+  return typeof id === 'string' && /^[1-9][0-9]{0,18}$/.test(id) ? id : undefined
+})
+const linkedStep = computed(() => {
+  const step = route.query.step
+  return step === 'APPROVED' || step === 'REJECTED' || step === 'COMPLETED' ? step : undefined
+})
 const order=computed(()=>commerce.orderDetail(orderId.value))
 const alternate=ref<DemoProduct>()
 watch([()=>route.query.product,()=>route.query.sku],async([p,s],_,cleanup)=>{
@@ -130,7 +138,8 @@ async function simulateFailure(){
           <h2>状态时间线</h2>
           <ol><li v-for="step in history.timeline" :key="step.status+':'+step.time">{{ orderLabel(step.status,1) }} · {{ dayjs(step.time).format('YYYY-MM-DD HH:mm:ss') }}</li></ol>
         </section>
-        <OrderAfterSalePanel v-if="afterSaleEligible(order.status)" :key="order.id" :order-id="order.id" />
+        <OrderAfterSalePanel v-if="afterSaleEligible(order.status)" :key="order.id + ':' + (linkedCase ?? '')"
+          :order-id="order.id" :linked-case="linkedCase" :linked-step="linkedStep" />
       </div>
       <aside class="commerce-panel commerce-summary">
         <h2>{{ order.statusLabel }}</h2><strong class="commerce-total">{{ priceLabel(order.total) }}</strong>

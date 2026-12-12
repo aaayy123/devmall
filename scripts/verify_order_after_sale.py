@@ -15,20 +15,25 @@ def verify_unpaid(buyer, order_id):
     assert rejected["code"] == "AFTER_SALE_ORDER_INELIGIBLE"
 
 
-def parallel_replay(client, path, body, headers=None):
+def parallel_replay(client, path, body, headers=None, method="POST", status=200):
     start = Barrier(2, timeout=5)
 
     def write():
         session = Client()
         session.token = client.token
         start.wait()
-        return session.call(path, "POST", body, headers=headers)
+        return session.call(path, method, body, headers=headers, status=status)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first, second = pool.submit(write), pool.submit(write)
         result = first.result()
         assert second.result() == result
     return result
+
+
+def notices_for(client, order_id):
+    notices = client.call("/notifications")
+    return [notice for notice in notices if (notice.get("afterSale") or {}).get("orderId") == order_id]
 
 
 def verify_after_sales(guest, buyer, other, operator, support, order_id, second_order_id):
@@ -78,6 +83,8 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     assert operator.call(ops_path, "POST", review, status=409)["code"] == "AFTER_SALE_STATE_CHANGED"
     assert buyer.call(path, "POST", APPLICATION, headers=first_key) == withdrawn
     assert buyer.call(path)["canSubmit"]
+    assert notices_for(buyer, order_id) == []
+    buyer.call(f"/notifications/after-sale-{claim}-APPROVED/read", "PUT", status=404)
 
     second_key = idem()
     second = buyer.call(path, "POST", APPLICATION, headers=second_key)
@@ -90,6 +97,9 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     detail = buyer.call(f"{path}/{second['id']}")
     assert [item["status"] for item in detail["timeline"]] == ["PENDING", "REJECTED"]
     assert buyer.call(path)["canSubmit"]
+    rejection, = notices_for(buyer, order_id)
+    assert rejection["afterSale"] == {"orderId": order_id, "caseId": second["id"], "status": "REJECTED"}
+    assert rejection["read"] is False and rejection["createdAt"] == detail["timeline"][1]["time"]
 
     third = buyer.call(path, "POST", APPLICATION | {"reason": "OTHER"}, headers=idem())
     review_path = f"{ops}/{third['id']}/review"
@@ -104,6 +114,18 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     timeline = support.call(f"{staff}/{third['id']}")["timeline"]
     assert [item["status"] for item in timeline] == ["PENDING", "APPROVED"]
     assert timeline[0]["time"] <= timeline[1]["time"]
+    accepted, earlier = notices_for(buyer, order_id)
+    assert earlier == rejection and not accepted["read"]
+    assert accepted["afterSale"] == {"orderId": order_id, "caseId": third["id"], "status": "APPROVED"}
+    assert accepted["createdAt"] == timeline[1]["time"]
+    receipt = f"/notifications/{accepted['id']}/read"
+    guest.call(receipt, "PUT", status=401)
+    for client in (other, operator, support):
+        assert notices_for(client, order_id) == []
+        client.call(receipt, "PUT", status=404)
+    buyer.call(f"/notifications/after-sale-{third['id']}-COMPLETED/read", "PUT", status=404)
+    parallel_replay(buyer, receipt, None, method="PUT", status=204)
+    assert notices_for(buyer, order_id) == [accepted | {"read": True}, rejection]
 
     completion_path = f"{ops}/{third['id']}/complete"
     support.call(completion_path, "POST", result_note, status=403)
@@ -121,6 +143,15 @@ def verify_after_sales(guest, buyer, other, operator, support, order_id, second_
     detail = buyer.call(f"{path}/{third['id']}")
     assert detail == support.call(f"{staff}/{third['id']}")
     assert [step["status"] for step in detail["timeline"]] == ["PENDING", "APPROVED", "COMPLETED"]
+    finished, seen, earlier = notices_for(buyer, order_id)
+    assert finished["afterSale"] == {"orderId": order_id, "caseId": third["id"], "status": "COMPLETED"}
+    assert not finished["read"] and finished["createdAt"] == detail["timeline"][-1]["time"]
+    assert seen == accepted | {"read": True} and earlier == rejection
+    assert len({finished["id"], seen["id"], earlier["id"]}) == 3
+    buyer.call(f"/notifications/{finished['id']}/read", "PUT", status=204)
+    assert notices_for(buyer, order_id) == [finished | {"read": True}, seen, earlier]
+    assert notices_for(other, order_id) == []
+    print("PASS scoped review and completion notices, replay-safe reads, order links and independent unread state")
     assert buyer.call(path, "POST", APPLICATION, headers=idem(), status=409)["code"] == "AFTER_SALE_ALREADY_ACTIVE"
     assert buyer.call(order) == before_order and buyer.call(order + "/history") == before_history
     print("PASS after-sales eligibility, ownership, staff queue, retries, withdrawal, review history and order isolation")

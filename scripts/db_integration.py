@@ -92,6 +92,9 @@ def test_history_and_accounts():
         assert q(db, "SELECT COUNT(*) FROM order_after_sale_completion") == ((0,),)
         rejects(lambda: q(db, "UPDATE order_after_sale_completion SET note=note WHERE 1=0"), 1142)
         rejects(lambda: q(db, "DELETE FROM order_after_sale_completion WHERE 1=0"), 1142)
+        assert q(db, "SELECT COUNT(*) FROM order_after_sale_notice_read") == ((0,),)
+        rejects(lambda: q(db, "UPDATE order_after_sale_notice_read SET read_at=read_at WHERE 1=0"), 1142)
+        rejects(lambda: q(db, "DELETE FROM order_after_sale_notice_read WHERE 1=0"), 1142)
     assert re.fullmatch(r"8\.0\..*", str(server_version()))
 
 def server_version():

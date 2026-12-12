@@ -23,7 +23,10 @@ interface ChatEntry {
 interface Thread { id: string; name: string; messages: ChatEntry[] }
 export interface Address { id: string; recipient: string; phone: string; address: string; isDefault: boolean }
 export type AddressInput = Omit<Address, 'id'|'isDefault'>
-export interface Notice { id: string; title: string; content: string; read: boolean; createdAt: number }
+export interface Notice {
+  id: string; title: string; content: string; read: boolean; createdAt: number
+  afterSale?: { orderId: string; caseId: string; status: 'APPROVED' | 'REJECTED' | 'COMPLETED' }
+}
 export type OrderScope = 'customer' | 'merchant' | 'admin' | 'operator' | 'support'
 interface OrderPage { status?: number; next: string | null; loading: boolean; request: number }
 
@@ -73,6 +76,7 @@ export const useDemoCommerce = defineStore('commerce', () => {
   const merchantThreads = ref<Thread[]>([])
   const addresses = ref<Address[]>([])
   const notifications = ref<Notice[]>([])
+  let noticeRequest = 0
   const favorites = ref<string[]>([])
   const error = ref('')
   let version = 0
@@ -156,7 +160,11 @@ export const useDemoCommerce = defineStore('commerce', () => {
   async function refreshMerchant() { await filterOrders('merchant') }
   async function refreshThreads() { const res=await run(() => http.get<Thread[]>('/merchant/chat')); if(res) merchantThreads.value=res.data }
   async function refreshPlatform() { await filterOrders('admin') }
-  async function refreshNotices() { const res=await run(() => http.get<Notice[]>('/notifications')); if(res) notifications.value=res.data }
+  async function refreshNotices() {
+    const request = ++noticeRequest
+    const res = await run(() => http.get<Notice[]>('/notifications'))
+    if (res && request === noticeRequest) notifications.value = res.data
+  }
   async function refreshFavorites() { const res=await run(() => http.get<string[]>('/favorites')); if(res) favorites.value=res.data }
   watch(() => session.account?.id, () => {
     version++; error.value=''; mergeNotice.value=''
@@ -280,7 +288,7 @@ export const useDemoCommerce = defineStore('commerce', () => {
     return !!res
   }
   async function readNotice(id: string) {
-    if(await run(() => http.put('/notifications/'+id+'/read'))) await refreshNotices()
+    if (await run(() => http.put('/notifications/' + encodeURIComponent(id) + '/read'))) await refreshNotices()
   }
   async function toggleFavorite(id: string) {
     error.value=''

@@ -15,6 +15,7 @@ public interface OrderAfterSaleMapper {
                Timestamp createdAt, Timestamp updatedAt) {}
     record Submission(long id, long user, long shop, long order, byte[] key, Reason reason, String description) {}
     record Event(Status status, Timestamp time) {}
+    record Notice(long caseId, long orderId, Status status, Timestamp time, boolean read) {}
 
     Optional<Integer> orderStatus(@Param("shop") long shop, @Param("user") long user, @Param("order") long order,
                                   @Param("shard") int shard, @Param("lock") boolean lock);
@@ -25,6 +26,9 @@ public interface OrderAfterSaleMapper {
     Optional<Row> read(@Param("scope") Scope scope, @Param("id") long id);
     Optional<Long> lockCase(@Param("scope") Scope scope, @Param("id") long id);
     List<Event> timeline(@Param("scope") Scope scope, @Param("id") long id);
+    List<Notice> notices(@Param("user") long user, @Param("shop") long shop);
+    int markNoticeRead(@Param("user") long user, @Param("shop") long shop,
+                       @Param("caseId") long caseId, @Param("status") Status status);
     int submit(@Param("row") Submission submission);
     int conclude(@Param("scope") Scope scope, @Param("id") long id, @Param("state") Status state, @Param("note") String note);
     int record(@Param("id") long id, @Param("state") Status state, @Param("actor") long actor);

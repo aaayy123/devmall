@@ -2,6 +2,7 @@ package dev.devmall.runtime.service.impl;
 
 import dev.devmall.runtime.service.CatalogService;
 import dev.devmall.runtime.service.MessageService;
+import dev.devmall.runtime.service.OrderAfterSaleService.Status;
 import dev.devmall.runtime.service.StorePolicy;
 import dev.devmall.runtime.common.Fault;
 import dev.devmall.runtime.common.Ids;
@@ -9,15 +10,22 @@ import dev.devmall.runtime.dto.MessageInput;
 import dev.devmall.runtime.mapper.FavoriteMapper;
 import dev.devmall.runtime.mapper.MessageMapper;
 import dev.devmall.runtime.mapper.MessageMapper.Link;
+import dev.devmall.runtime.mapper.OrderAfterSaleMapper;
+import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class MessageServiceImpl implements MessageService {
 
+    private static final Pattern AFTER_SALE_NOTICE = Pattern.compile("after-sale-([1-9][0-9]{0,18})-(APPROVED|REJECTED|COMPLETED)");
     private final MessageMapper messages;
+    private final OrderAfterSaleMapper afterSales;
     private final FavoriteMapper favorites;
     private final TransactionTemplate transactions;
     private final Ids ids;
@@ -25,9 +33,10 @@ public class MessageServiceImpl implements MessageService {
     private final StorePolicy policy;
 
     public MessageServiceImpl(MessageMapper messages, FavoriteMapper favorites, @Qualifier("messageTx") TransactionTemplate transactions,
-                          Ids ids,CatalogService catalog,StorePolicy policy){
+                          Ids ids,CatalogService catalog,StorePolicy policy, OrderAfterSaleMapper afterSales){
         this.messages=messages;this.favorites=favorites;this.transactions=transactions;
         this.ids=ids;this.catalog=catalog;this.policy=policy;
+        this.afterSales = afterSales;
     }
 
     private List<Entry> entries(Link link,Long receiver){
@@ -117,13 +126,44 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public List<Notice> notices(long user){
-        return messages.notices(user).stream().map(r->new Notice(r.id(),r.title(),r.content(),r.read(),r.createdAt().getTime())).toList();
+    public List<Notice> notices(long user, boolean customer) {
+        var general = messages.notices(user).stream()
+            .map(r -> new Notice(r.id(), r.title(), r.content(), r.read(), r.createdAt().getTime(), null));
+        if (!customer || policy.legacy()) return general.toList();
+        var updates = afterSales.notices(user, policy.requiredShop()).stream().map(MessageServiceImpl::afterSaleNotice);
+        return Stream.concat(updates, general).sorted(Comparator.comparingLong(Notice::createdAt).reversed())
+            .limit(50).toList();
+    }
+
+    private static Notice afterSaleNotice(OrderAfterSaleMapper.Notice row) {
+        String title = switch (row.status()) {
+            case APPROVED -> "售后申请已通过审核";
+            case REJECTED -> "售后申请未通过审核";
+            case COMPLETED -> "售后处理已完成";
+            default -> throw new IllegalStateException("Unexpected after-sale notification status");
+        };
+        var link = new AfterSaleLink(Long.toString(row.orderId()), Long.toString(row.caseId()), row.status());
+        String id = "after-sale-" + link.caseId() + "-" + link.status();
+        return new Notice(id, title, "订单 " + link.orderId() + " · 申请 " + link.caseId(),
+            row.read(), row.time().getTime(), link);
     }
 
     @Override
-    public void read(long user,long id){
-        if(messages.read(user,id)!=1) throw Fault.missing();
+    public void read(long user, boolean customer, String id) {
+        var match = AFTER_SALE_NOTICE.matcher(id);
+        if (!match.matches()) {
+            if (messages.read(user, Ids.read(id)) != 1) throw Fault.missing();
+            return;
+        }
+        if (!customer || policy.legacy()) throw Fault.missing();
+        long caseId = Ids.read(match.group(1));
+        Status status = Status.valueOf(match.group(2));
+        long shop = policy.requiredShop();
+        try {
+            if (afterSales.markNoticeRead(user, shop, caseId, status) != 1) throw Fault.missing();
+        } catch (DuplicateKeyException alreadyRead) {
+            // The sole unique key is (case, status, owner). Preserve the first read time on retries.
+        }
     }
 
     @Override
