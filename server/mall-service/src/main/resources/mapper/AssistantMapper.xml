@@ -28,6 +28,9 @@
     <select id="replay" resultMap="Turn">
         <include refid="turns"/> AND a.request_key=#{key}
     </select>
+    <select id="findAnswer" resultMap="Turn">
+        <include refid="turns"/> AND a.id=#{id}
+    </select>
     <select id="recent" resultMap="Turn">
         <include refid="turns"/>
         <if test="before != null">AND a.id&lt;#{before}</if>

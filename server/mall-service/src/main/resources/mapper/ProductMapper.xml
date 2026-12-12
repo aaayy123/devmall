@@ -89,7 +89,6 @@
 
     <select id="shoppingOptions" resultMap="Row">
         <include refid="base"/> AND p.shop_id=#{shop}
-        <if test="budget != null">AND s.sale_price&lt;=#{budget}</if>
         <if test="keyword != ''">
             AND (LOCATE(#{keyword},p.name)&gt;0 OR LOCATE(#{keyword},s.spec_label)&gt;0 OR LOCATE(#{keyword},p.summary)&gt;0
                  OR EXISTS (SELECT 1 FROM category c WHERE c.id=p.category_id AND c.is_deleted=0 AND c.status=1 AND LOCATE(#{keyword},c.name)&gt;0))

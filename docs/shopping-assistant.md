@@ -17,7 +17,9 @@
 | 请求 | 行为 |
 | --- | --- |
 | GET /history | 每次 20 条，传入上次的 before 向前翻页 |
-| POST /questions | question 最多 300 字，可选 useModel。Idempotency-Key 使用 UUID，原样重试不重复扣次，改变问题或模型选项返回 409 |
+| POST /questions | question 最多 300 字，可选 useModel。Idempotency-Key 使用 UUID，原样重试不重复扣次，改变问题、上下文或模型选项返回 409 |
 | PUT /answers/{id}/rating | rating 为 1 有帮助或 2 没解决，允许修改，只能评价本人回复 |
+
+调整预算时在提问请求中传入本人商品答复的 `refineAnswerId`，问题格式为“预算59.00元”。服务端只沿用该答复的商品词，以新预算重新查询当前库存和价格。此操作消耗一次提问，不调用模型。预算下没有匹配项时，助手展示可查到的最低现货价和差额，顾客确认新金额后才返回相应商品。
 
 在隔离的单店 DEV 库运行 `python scripts/verify_assistant.py` 检查越权、并发、密文、预算和次数。按已有浏览器回归配置运行 `node scripts/browser_assistant.cjs` 验证精确规格、反馈、转人工和搜索建议。Maven 测试使用模拟 HTTP 响应，以上验证无需真实模型密钥。

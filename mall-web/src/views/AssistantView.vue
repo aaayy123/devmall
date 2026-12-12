@@ -15,10 +15,11 @@ interface Card {
   title: string
   detail: string
 }
+interface Search { keyword: string, budgetCents: number | null, nextBudgetCents: number | null }
 interface Turn {
   id: string
   question: string
-  answer: { text: string, cards: Card[], source: string }
+  answer: { text: string, cards: Card[], source: string, search?: Search | null }
   rating: number | null
   createdAt: number
 }
@@ -29,6 +30,8 @@ const history = ref<Turn[]>([])
 const remaining = ref<number>()
 const before = ref<string | null>()
 const question = ref('')
+const editing = ref('')
+const budget = ref('')
 const useModel = ref(false)
 const modelAvailable = ref(false)
 const error = ref('')
@@ -64,7 +67,7 @@ watch(() => session.account?.id, id => {
   remaining.value = undefined
   before.value = undefined
   pending = transfer = undefined
-  question.value = summary.value = error.value = ''
+  question.value = summary.value = error.value = editing.value = budget.value = ''
   useModel.value = modelAvailable.value = busy.value = loading.value = false
   handoff.value?.close()
   if (id) void load()
@@ -94,13 +97,20 @@ async function load() {
   }
 }
 
-async function ask() {
-  const text = question.value.trim()
+function adjust(turn: Turn) {
+  const cents = turn.answer.search?.nextBudgetCents ?? turn.answer.search?.budgetCents
+  editing.value = turn.id
+  budget.value = cents == null ? '' : (cents / 100).toFixed(2)
+}
+
+async function ask(refineAnswerId?: string) {
+  if (refineAnswerId && !/^\d{1,8}(\.\d{1,2})?$/.test(budget.value)) return
+  const text = refineAnswerId ? '预算' + budget.value + '元' : question.value.trim()
   if (!text || busy.value || loading.value || !remaining.value) return
   const owner = generation
   busy.value = true
   error.value = ''
-  const body = { question: text, useModel: useModel.value }
+  const body = { question: text, useModel: !refineAnswerId && useModel.value, refineAnswerId }
   const fingerprint = JSON.stringify(body)
   if (pending?.body !== fingerprint) pending = { body: fingerprint, key: crypto.randomUUID() }
   try {
@@ -109,8 +119,11 @@ async function ask() {
     if (owner !== generation) return
     if (!history.value.some(item => item.id === data.turn.id)) history.value.push(data.turn)
     remaining.value = data.remaining
-    question.value = ''
-    useModel.value = false
+    if (!refineAnswerId) {
+      question.value = ''
+      useModel.value = false
+    }
+    editing.value = ''
     pending = undefined
     await nextTick()
     if (owner === generation && scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight
@@ -188,13 +201,24 @@ async function send() {
             </RouterLink>
           </div>
           <div class="tools">
+            <button v-if="turn.answer.search" :disabled="busy || !remaining" @click="adjust(turn)">调整预算</button>
             <button :aria-pressed="turn.rating === 1" :disabled="busy" @click="rate(turn, 1)">有帮助</button>
             <button :aria-pressed="turn.rating === 2" :disabled="busy" @click="rate(turn, 2)">没解决</button>
             <button v-if="demoShops[0]" :disabled="busy" @click="prepare(turn)">转人工客服</button>
           </div>
+          <form v-if="editing === turn.id && turn.answer.search" class="adjust" @submit.prevent="ask(turn.id)">
+            <label>
+              {{ turn.answer.search.keyword || '全部商品' }} · 新预算（元）
+              <input v-model.trim="budget" required inputmode="decimal" maxlength="11"
+                pattern="[0-9]{1,8}(\.[0-9]{1,2})?" title="请输入最多两位小数的金额" :disabled="busy" />
+            </label>
+            <button class="demo-btn demo-btn--primary" :disabled="busy || loading || !remaining">按新预算查找</button>
+            <button type="button" :disabled="busy" @click="editing = ''">取消</button>
+            <small>重新查价和库存，使用 1 次提问。</small>
+          </form>
         </article>
       </div>
-      <form class="composer" @submit.prevent="ask">
+      <form class="composer" @submit.prevent="ask()">
         <p v-if="error" role="alert">{{ error }} <button v-if="remaining == null" type="button" @click="load">重新加载</button></p>
         <p v-if="busy || loading" role="status">{{ loading ? '正在加载对话…' : '正在处理…' }}</p>
         <p v-if="remaining === 0">今天的次数已用完，北京时间早上 8 点恢复。仍可查看记录或联系人工客服。</p>
@@ -247,6 +271,8 @@ article + article { margin-top: 28px; }
 .composer { border-top: 1px solid var(--mall-border); padding: 15px 24px; display: grid; gap: 9px; }
 .composer .tools button { background: var(--mall-tint); color: var(--mall-accent); border-radius: 16px; padding: 4px 10px; }
 .ask input, textarea { min-width: 0; width: 100%; flex: 1; padding: 12px; border: 1px solid var(--mall-border); background: var(--mall-canvas); color: var(--mall-ink); border-radius: 9px; font: inherit; }
+.adjust { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.adjust input { padding: 7px; width: 105px; border-radius: 8px; background: var(--mall-canvas); color: var(--mall-ink); border: 1px solid var(--mall-border); }
 dialog { margin: auto; width: min(460px, 92%); border: 1px solid var(--mall-border); background: var(--mall-surface); color: var(--mall-ink); border-radius: 14px; padding: 22px; }
 dialog::backdrop { background: #0f172a66; }
 dialog form { display: grid; gap: 14px; }

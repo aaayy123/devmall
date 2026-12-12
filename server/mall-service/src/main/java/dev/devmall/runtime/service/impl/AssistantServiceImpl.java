@@ -69,10 +69,11 @@ public class AssistantServiceImpl implements AssistantService {
         chats.rate(ids.next(), user, message, rating);
     }
 
-    public Result ask(long user, String key, String question, boolean useModel) {
+    public Result ask(long user, String key, String question, boolean useModel, Long refineAnswerId) {
         if (!key.matches("[a-zA-Z0-9_-]{16,80}")) throw Fault.bad("INVALID_REQUEST_META");
         var request = Secrets.digest(user + ":" + key);
-        var hash = Secrets.digest(secrets.privateKey(user + ":" + useModel + ":" + question));
+        var scope = refineAnswerId == null ? "" : "refine/" + refineAnswerId + "/";
+        var hash = Secrets.digest(secrets.privateKey(scope + user + ":" + useModel + ":" + question));
         var start = System.nanoTime();
         return tx.execute(status -> {
             chats.ensureSession(user, ids.next());
@@ -85,9 +86,10 @@ public class AssistantServiceImpl implements AssistantService {
             if (chats.used(user) >= DAILY_LIMIT) throw new Fault(429, "ASSISTANT_QUOTA");
             var text = question.strip();
             var safe = redact(text);
-            var usage = useModel && model.enabled() && canAskModel(text) && chats.tokenBalance(user) >= ShoppingModel.MAX_TOKENS
+            var usage = refineAnswerId == null && useModel && model.enabled() && canAskModel(text)
+                && chats.tokenBalance(user) >= ShoppingModel.MAX_TOKENS
                 ? model.extract(text) : ShoppingModel.Usage.local();
-            var answer = answer(user, text, usage);
+            var answer = refineAnswerId == null ? answer(user, text, usage) : refine(user, refineAnswerId, text);
             long questionId = ids.next();
             long id = ids.next();
             try {
@@ -151,16 +153,42 @@ public class AssistantServiceImpl implements AssistantService {
         String keyword = price.replaceAll("").replaceAll("推荐|帮我|找找|找|想买|想要|我要|看看|预算|以内|以下|商品|有货|元|有什么|哪些|适合|的|[？?，,。！!\\s]", "");
         if (usage.keyword() != null) keyword = usage.keyword();
         if (keyword.length() > 80) return new Answer("请用商品名和预算查询，例如 100 元以内的保温杯。", List.of(), "商品目录");
-        var options = products.shoppingOptions(store.requiredShop(), keyword, budget);
-        var available = stock.availableQuantities(options.stream().map(row -> Ids.read(row.skuId())).toList()).stream()
-            .filter(row -> row.available() > 0).map(StockMapper.Quantity::sku).collect(Collectors.toSet());
-        var cards = options.stream().filter(row -> available.contains(Ids.read(row.skuId()))).limit(5)
-            .map(row -> new Card("product-detail", row.id(), row.skuId(), row.name(),
-                row.spec() + " · ¥" + BigDecimal.valueOf(row.salePrice(), 2))).toList();
         String note = usage.keyword() == null ? "" : "按「" + keyword + "」搜索。";
         if (usage.status() != 1) note = "模型暂未返回有效关键词，已使用商城搜索。";
+        return search(keyword, budget, note, usage.keyword() == null ? "商城现货" : "AI 选词 · 商城现货",
+            text.equals(redact(text)));
+    }
+
+    private Answer refine(long user, long id, String text) {
+        var turn = decode(user, chats.findAnswer(user, id).orElseThrow(Fault::missing));
+        var prior = turn.answer().search();
+        if (prior == null || !text.matches("预算[0-9]{1,8}(?:\\.[0-9]{1,2})?元")) throw Fault.bad("ASSISTANT_BUDGET");
+        long budget = new BigDecimal(text.substring(2, text.length() - 1)).movePointRight(2).longValueExact();
+        String label = prior.keyword().isEmpty() ? "全部商品" : "「" + prior.keyword() + "」";
+        return search(prior.keyword(), budget, "继续查找" + label + "。", "调整预算 · 商城现货", true);
+    }
+
+    private Answer search(String keyword, Long budget, String note, String source, boolean reusable) {
+        var options = products.shoppingOptions(store.requiredShop(), keyword);
+        var available = stock.availableQuantities(options.stream().map(row -> Ids.read(row.skuId())).toList()).stream()
+            .filter(row -> row.available() > 0).map(StockMapper.Quantity::sku).collect(Collectors.toSet());
+        var inStock = options.stream().filter(row -> available.contains(Ids.read(row.skuId()))).toList();
+        var cards = inStock.stream().filter(row -> budget == null || row.salePrice() <= budget).limit(5)
+            .map(row -> new Card("product-detail", row.id(), row.skuId(), row.name(),
+                row.spec() + " · ¥" + BigDecimal.valueOf(row.salePrice(), 2))).toList();
         if (budget != null) note += "预算上限 ¥" + BigDecimal.valueOf(budget, 2) + "。";
-        return new Answer(note + (cards.isEmpty() ? "这次没有找到匹配的现货。试试缩短关键词或提高预算。"
-            : "以下规格查询时有货，按价格从低到高排列。"), cards, usage.keyword() == null ? "商城现货" : "AI 选词 · 商城现货");
+        Long next = null;
+        if (inStock.isEmpty()) {
+            note += options.size() == 60 ? "价格最低的 60 个匹配规格里暂无现货。试试换个关键词。"
+                : "这次没有找到匹配的现货。试试缩短关键词。";
+        } else if (cards.isEmpty()) {
+            next = inStock.getFirst().salePrice();
+            note += "预算内暂无现货。当前最低现货价 ¥" + BigDecimal.valueOf(next, 2)
+                + "，还差 ¥" + BigDecimal.valueOf(next - budget, 2) + "。";
+            if (next > 9_999_999_999L) next = null;
+        } else {
+            note += "以下规格查询时有货，按价格从低到高排列。";
+        }
+        return new Answer(note, cards, source, reusable ? new Search(keyword, budget, next) : null);
     }
 }

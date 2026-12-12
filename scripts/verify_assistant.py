@@ -68,15 +68,23 @@ def main():
     def ask(question):
         return buyer.call(QUESTIONS, "POST", {"question": question}, headers=idem())["turn"]
 
-    assert not ask("58 元以内的咖啡")["answer"]["cards"]
+    low = ask("58 元以内的咖啡")
+    assert not low["answer"]["cards"] and "还差 ¥1.00" in low["answer"]["text"]
+    assert low["answer"]["search"]["nextBudgetCents"] == 5900
+    refine = {"question": "预算59.00元", "refineAnswerId": low["id"]}
+    other.call(QUESTIONS, "POST", refine, status=404, headers=idem())
+    updated = buyer.call(QUESTIONS, "POST", refine, headers=idem())["turn"]
+    assert updated["answer"]["search"]["keyword"] == "咖啡"
+    assert updated["answer"]["cards"][0]["skuId"] == cards[0]["skuId"]
+    print("PASS opt-in budget refinement, shortfall and private context")
     assert ask("我的订单")["answer"]["cards"] == []
     assert ask("检查购物车")["answer"]["cards"][0]["kind"] == "cart"
     assert ask("地址 12345678")["question"] == "隐私问题已隐藏"
     assert "13800000000" not in ask("找杯子 13800000000")["question"]
     contents = sql("ai", "SELECT content_cipher FROM ai_chat_message WHERE user_id=%s", (uid,))
-    assert len(contents) == 12
+    assert len(contents) == 14
     assert all(b"13800000000" not in blob and "咖啡".encode() not in blob for blob, in contents)
-    assert sql("ai", "SELECT COUNT(*) FROM ai_call_log WHERE user_id=%s AND model_code='local-search-v1'", (uid,))[0][0] == 6
+    assert sql("ai", "SELECT COUNT(*) FROM ai_call_log WHERE user_id=%s AND model_code='local-search-v1'", (uid,))[0][0] == 7
     assert sql("ai", "UPDATE ai_daily_quota SET assistant_requests=50 WHERE user_id=%s AND quota_day=UTC_DATE()", (uid,)) == 1
     assert buyer.call(QUESTIONS, "POST", body, headers=idem(), status=429)["code"] == "ASSISTANT_QUOTA"
     assert buyer.call(QUESTIONS, "POST", body, headers=key)["turn"]["id"] == turn["id"]

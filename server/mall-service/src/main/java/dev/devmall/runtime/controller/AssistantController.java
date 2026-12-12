@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/assistant")
 @PreAuthorize("hasRole('CUSTOMER')")
 public class AssistantController {
-    public record Question(@NotBlank @Size(max=300) String question, boolean useModel) {}
+    public record Question(@NotBlank @Size(max=300) String question, boolean useModel, String refineAnswerId) {}
     public record Feedback(@Min(1) @Max(2) int rating) {}
     private final AssistantService assistant;
     private final RateLimitService limits;
@@ -39,7 +39,8 @@ public class AssistantController {
             @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody Question input) {
         limits.hit("assistant-questions", jwt.getSubject(), 15, 60);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(assistant.ask(Ids.user(jwt), key, input.question(), input.useModel()));
+            .body(assistant.ask(Ids.user(jwt), key, input.question(), input.useModel(),
+                input.refineAnswerId() == null ? null : Ids.read(input.refineAnswerId())));
     }
 
     @PutMapping("/answers/{id}/rating")
