@@ -8,14 +8,16 @@ HISTORY = "/assistant/history"
 QUESTIONS = "/assistant/questions"
 
 
-def main():
+def main(buyer=None):
     anonymous = Client()
     anonymous.call(HISTORY, status=401)
     staff = Client()
     staff.login("dev-operator", "DevOperator-2026!")
     staff.call(HISTORY, status=403)
-    buyer = Client()
-    uid = int(buyer.fresh()["id"])
+    if buyer is None:
+        buyer = Client()
+        buyer.fresh()
+    uid = int(buyer.call("/account")["id"])
     empty, headers = buyer.call(HISTORY, with_headers=True)
     assert not empty["items"] and empty["remaining"] == 50
     assert "no-store" in headers["Cache-Control"]
@@ -90,6 +92,20 @@ def main():
     assert buyer.call(QUESTIONS, "POST", body, headers=key)["turn"]["id"] == turn["id"]
     assert buyer.call(HISTORY)["remaining"] == 0
     print("PASS local fallback, encrypted/redacted messages, metering and replay at quota")
+
+    snapshot = buyer.call(HISTORY)
+    buyer.call(HISTORY + "?latest=" + turn["id"], "DELETE", status=409)
+    assert buyer.call(HISTORY) == snapshot
+    clear = HISTORY + "?latest=" + snapshot["items"][-1]["id"]
+    buyer.call(clear, "DELETE", status=204)
+    buyer.call(clear, "DELETE", status=204)
+    assert not buyer.call(HISTORY)["items"] and buyer.call(HISTORY)["remaining"] == 0
+    assert sql("ai", "SELECT COUNT(*) FROM ai_feedback WHERE user_id=%s", (uid,))[0][0] == 0
+    assert sql("ai", "SELECT COUNT(*) FROM ai_chat_message WHERE user_id=%s AND (OCTET_LENGTH(content_cipher)>0 OR request_hash IS NOT NULL)", (uid,))[0][0] == 0
+    assert other.call(HISTORY)["items"]
+    buyer.call(feedback, "PUT", {"rating": 1}, status=404)
+    buyer.call(QUESTIONS, "POST", body, headers=key, status=410)
+    print("PASS stale clear rejected, response contents and feedback erased, retries cannot restore them")
 
 
 if __name__ == "__main__":

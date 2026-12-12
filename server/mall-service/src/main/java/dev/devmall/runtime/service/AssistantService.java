@@ -13,6 +13,7 @@ public interface AssistantService {
     record Result(Turn turn, int remaining) {}
 
     History history(long user, Long before);
+    void clear(long user, long latest);
     Result ask(long user, String key, String question, boolean useModel, Long refineAnswerId);
     void rate(long user, long message, int rating);
 }

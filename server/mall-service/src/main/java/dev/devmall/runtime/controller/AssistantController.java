@@ -34,6 +34,13 @@ public class AssistantController {
             .body(assistant.history(Ids.user(jwt), before == null ? null : Ids.read(before)));
     }
 
+    @DeleteMapping("/history")
+    public ResponseEntity<Void> clear(@AuthenticationPrincipal Jwt jwt, @RequestParam String latest) {
+        limits.hit("assistant-clear", jwt.getSubject(), 6, 60);
+        assistant.clear(Ids.user(jwt), Ids.read(latest));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/questions")
     public ResponseEntity<AssistantService.Result> ask(@AuthenticationPrincipal Jwt jwt,
             @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody Question input) {

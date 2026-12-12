@@ -29,13 +29,26 @@
         <include refid="turns"/> AND a.request_key=#{key}
     </select>
     <select id="findAnswer" resultMap="Turn">
-        <include refid="turns"/> AND a.id=#{id}
+        <include refid="turns"/> AND a.id=#{id} AND OCTET_LENGTH(a.content_cipher)>0
     </select>
     <select id="recent" resultMap="Turn">
         <include refid="turns"/>
+        AND OCTET_LENGTH(a.content_cipher)>0
         <if test="before != null">AND a.id&lt;#{before}</if>
         ORDER BY a.id DESC LIMIT 21
     </select>
+    <select id="latest" resultType="_long">
+        SELECT id FROM ai_chat_message WHERE user_id=#{user} AND session_id=#{session}
+        AND message_role=2 AND OCTET_LENGTH(content_cipher)>0 ORDER BY id DESC LIMIT 1
+    </select>
+    <delete id="clearFeedback">
+        DELETE f FROM ai_feedback f INNER JOIN ai_chat_message a ON f.user_id=a.user_id AND f.message_id=a.id
+        WHERE a.user_id=#{user} AND a.session_id=#{session} AND a.message_role=2
+    </delete>
+    <update id="eraseMessages">
+        UPDATE ai_chat_message SET content_cipher=X'',request_hash=NULL
+        WHERE user_id=#{user} AND session_id=#{session} AND message_role IN (1,2) AND OCTET_LENGTH(content_cipher)>0
+    </update>
     <select id="used" resultType="_int">
         SELECT COALESCE((SELECT assistant_requests FROM ai_daily_quota WHERE user_id=#{user} AND quota_day=UTC_DATE()),0)
     </select>
@@ -59,7 +72,7 @@
     </insert>
     <select id="ownsAnswer" resultType="_boolean">
         SELECT EXISTS(SELECT 1 FROM ai_chat_message a JOIN ai_chat_session s ON s.id=a.session_id
-          WHERE a.id=#{message} AND a.user_id=#{user} AND a.message_role=2
+          WHERE a.id=#{message} AND a.user_id=#{user} AND a.message_role=2 AND OCTET_LENGTH(a.content_cipher)>0
           AND s.assistant_owner=#{user} AND s.status=1 AND s.is_deleted=0)
     </select>
     <insert id="rate">

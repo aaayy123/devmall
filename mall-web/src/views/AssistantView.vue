@@ -39,6 +39,8 @@ const busy = ref(false)
 const loading = ref(false)
 const scrollBox = ref<HTMLElement>()
 const handoff = ref<HTMLDialogElement>()
+const confirmClear = ref<HTMLDialogElement>()
+const clearError = ref('')
 const summary = ref('')
 const transferError = ref('')
 const suggestions = ['100 元以内的商品', '推荐咖啡', '检查购物车', '我的订单']
@@ -70,6 +72,8 @@ watch(() => session.account?.id, id => {
   question.value = summary.value = error.value = editing.value = budget.value = ''
   useModel.value = modelAvailable.value = busy.value = loading.value = false
   handoff.value?.close()
+  confirmClear.value?.close()
+  clearError.value = ''
   if (id) void load()
 }, { immediate: true })
 
@@ -133,6 +137,27 @@ async function ask(refineAnswerId?: string) {
     if (owner === generation) busy.value = false
   }
 }
+async function clearHistory() {
+  const latest = history.value.at(-1)?.id
+  if (!latest || busy.value || loading.value) return
+  const owner = generation
+  busy.value = true
+  clearError.value = ''
+  try {
+    await http.delete('/assistant/history', { params: { latest } })
+    if (owner !== generation) return
+    history.value = []
+    before.value = undefined
+    pending = transfer = undefined
+    editing.value = budget.value = summary.value = error.value = ''
+    useModel.value = false
+    confirmClear.value?.close()
+  } catch (e) {
+    if (owner === generation) clearError.value = errorText(e)
+  } finally {
+    if (owner === generation) busy.value = false
+  }
+}
 async function rate(turn: Turn, rating: number) {
   if (busy.value || turn.rating === rating) return
   const owner = generation
@@ -180,7 +205,10 @@ async function send() {
         <h1><StoreIcon name="sparkle" />购物助手</h1>
         <p>按预算找现货，也能查订单和购物车。价格与库存以打开详情时为准。</p>
       </div>
-      <small v-if="remaining != null">今天还可提问 {{ remaining }} 次</small>
+      <div class="tools">
+        <small v-if="remaining != null">今天还可提问 {{ remaining }} 次</small>
+        <button v-if="history.length" :disabled="busy || loading" @click="clearError = ''; confirmClear?.showModal()">清空记录</button>
+      </div>
     </header>
     <div class="conversation commerce-panel">
       <div ref="scrollBox" class="history" aria-label="购物助手记录" tabindex="0" @scroll="trackScroll">
@@ -233,6 +261,18 @@ async function send() {
         <small>请勿填写密码、电话或地址。订单与购物车仅在商城内查询。</small>
       </form>
     </div>
+    <dialog ref="confirmClear" aria-labelledby="clear-title" @cancel="busy && $event.preventDefault()">
+      <form @submit.prevent="clearHistory">
+        <h2 id="clear-title">清空全部助手记录？</h2>
+        <p>将删除本账号全部购物助手问答内容和评价，包括尚未加载的记录。此操作无法撤销。</p>
+        <p>已发送的客服消息、调用计量与今日剩余次数保持不变。</p>
+        <p v-if="clearError" role="alert">{{ clearError }}</p>
+        <div class="tools">
+          <button class="demo-btn" type="button" autofocus :disabled="busy" @click="confirmClear?.close()">取消</button>
+          <button class="demo-btn demo-btn--primary" :disabled="busy">确认清空</button>
+        </div>
+      </form>
+    </dialog>
     <dialog ref="handoff" aria-labelledby="handoff-title" @cancel="busy && $event.preventDefault()">
       <form @submit.prevent="send">
         <h2 id="handoff-title">转给{{ demoShops[0]?.name }}客服</h2>

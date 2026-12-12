@@ -64,9 +64,29 @@ public class AssistantServiceImpl implements AssistantService {
             Math.max(0, DAILY_LIMIT - chats.used(user)), model.enabled() && chats.tokenBalance(user) >= ShoppingModel.MAX_TOKENS);
     }
 
+    private long lockedSession(long user) {
+        chats.ensureSession(user, ids.next());
+        return chats.lockSession(user);
+    }
+
+    public void clear(long user, long latest) {
+        tx.executeWithoutResult(status -> {
+            long session = lockedSession(user);
+            var current = chats.latest(user, session);
+            if (current.isEmpty()) return;
+            if (current.get() != latest) throw Fault.conflict("ASSISTANT_CHANGED");
+            chats.clearFeedback(user, session);
+            // Retain only metering metadata and request keys to prevent a retry resurrecting a cleared turn.
+            chats.eraseMessages(user, session);
+        });
+    }
+
     public void rate(long user, long message, int rating) {
-        if (!chats.ownsAnswer(user, message)) throw Fault.missing();
-        chats.rate(ids.next(), user, message, rating);
+        tx.executeWithoutResult(status -> {
+            lockedSession(user);
+            if (!chats.ownsAnswer(user, message)) throw Fault.missing();
+            chats.rate(ids.next(), user, message, rating);
+        });
     }
 
     public Result ask(long user, String key, String question, boolean useModel, Long refineAnswerId) {
@@ -76,10 +96,10 @@ public class AssistantServiceImpl implements AssistantService {
         var hash = Secrets.digest(secrets.privateKey(scope + user + ":" + useModel + ":" + question));
         var start = System.nanoTime();
         return tx.execute(status -> {
-            chats.ensureSession(user, ids.next());
-            long session = chats.lockSession(user);
+            long session = lockedSession(user);
             var prior = chats.replay(user, request);
             if (prior.isPresent()) {
+                if (prior.get().requestHash() == null) throw new Fault(410, "ASSISTANT_REMOVED");
                 if (!MessageDigest.isEqual(hash, prior.get().requestHash())) throw Fault.conflict("ASSISTANT_CONFLICT");
                 return new Result(decode(user, prior.get()), DAILY_LIMIT - chats.used(user));
             }

@@ -19,6 +19,9 @@ public interface AssistantMapper {
     Optional<Turn> replay(@Param("user") long user, @Param("key") byte[] key);
     Optional<Turn> findAnswer(@Param("user") long user, @Param("id") long id);
     List<Turn> recent(@Param("user") long user, @Param("before") Long before);
+    Optional<Long> latest(@Param("user") long user, @Param("session") long session);
+    int clearFeedback(@Param("user") long user, @Param("session") long session);
+    int eraseMessages(@Param("user") long user, @Param("session") long session);
     int used(@Param("user") long user);
     long tokenBalance(@Param("user") long user);
     int charge(@Param("user") long user, @Param("tokens") int tokens);
