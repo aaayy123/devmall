@@ -13,6 +13,7 @@ import dev.devmall.runtime.mapper.StockRestockMapper.Recorded;
 import dev.devmall.runtime.service.StockRestockService;
 import dev.devmall.runtime.service.StorePolicy;
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class StockRestockServiceImpl implements StockRestockService {
     private static final int INVENTORY_PAGE_SIZE = 30;
+    private static final int LOW_STOCK_BATCH_SIZE = 100;
     private static final int HISTORY_PAGE_SIZE = 20;
 
     private final StorePolicy policy;
@@ -43,16 +45,43 @@ public class StockRestockServiceImpl implements StockRestockService {
     }
 
     @Override
-    public Inventory inventory(long product, long afterSku) {
+    public Inventory inventory(long product, long afterSku, Long sku) {
         long shop = policy.requiredShop();
         if (!catalog.managesPublishedProduct(shop, product)) throw Fault.missing();
-        var rows = catalog.inventoryPage(shop, product, afterSku, INVENTORY_PAGE_SIZE + 1);
+        var rows = catalog.inventoryPage(shop, product, afterSku, sku, INVENTORY_PAGE_SIZE + 1);
         var page = rows.stream().limit(INVENTORY_PAGE_SIZE).toList();
         if (page.isEmpty()) return new Inventory(List.of(), null);
         var balances = stock.balances(page.stream().map(StockRestockCatalogMapper.Variant::sku).toList()).stream()
             .collect(Collectors.toMap(Balance::sku, Function.identity()));
         var variants = page.stream().map(row -> variant(row, balances.get(row.sku()))).toList();
         return new Inventory(variants, rows.size() > INVENTORY_PAGE_SIZE ? variants.getLast().id() : null);
+    }
+
+    @Override
+    public LowStockPage lowStock(long threshold, long afterSku) {
+        if (threshold < 0 || threshold > MAX_CAPACITY) throw Fault.bad("INVALID_INPUT");
+        long shop = policy.requiredShop();
+        var items = new ArrayList<LowStockItem>(INVENTORY_PAGE_SIZE);
+        // Inventory and catalog use separate databases. Only a live, in-scope SKU counts toward the page.
+        while (true) {
+            var balances = stock.lowStockCandidates(threshold, afterSku, LOW_STOCK_BATCH_SIZE);
+            if (balances.isEmpty()) break;
+            var skus = balances.stream().map(Balance::sku).toList();
+            var live = catalog.liveVariants(shop, skus).stream()
+                .collect(Collectors.toMap(StockRestockCatalogMapper.LiveVariant::sku, Function.identity()));
+            for (var balance : balances) {
+                var row = live.get(balance.sku());
+                if (row == null) continue;
+                if (items.size() == INVENTORY_PAGE_SIZE) {
+                    return new LowStockPage(items, items.getLast().skuId());
+                }
+                items.add(new LowStockItem(Long.toString(row.product()), row.name(), Long.toString(row.sku()),
+                    row.spec(), balance.available(), balance.reserved()));
+            }
+            if (balances.size() < LOW_STOCK_BATCH_SIZE) break;
+            afterSku = balances.getLast().sku();
+        }
+        return new LowStockPage(items, null);
     }
 
     @Override

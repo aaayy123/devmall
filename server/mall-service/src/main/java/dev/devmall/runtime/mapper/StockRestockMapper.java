@@ -18,6 +18,8 @@ public interface StockRestockMapper {
                              byte[] nonceHash, long quantity, long availableBefore, String reason) {}
 
     List<Balance> balances(@Param("skus") List<Long> skus);
+    List<Balance> lowStockCandidates(@Param("threshold") long threshold, @Param("afterSku") long afterSku,
+                                     @Param("limit") int limit);
     Optional<Long> lockCapacity(@Param("sku") long sku);
     Optional<Recorded> find(@Param("shop") long shop, @Param("actor") long actor, @Param("key") String key);
     List<Recorded> history(@Param("shop") long shop, @Param("product") long product, @Param("sku") long sku,

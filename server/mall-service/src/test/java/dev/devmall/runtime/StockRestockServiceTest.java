@@ -50,7 +50,7 @@ class StockRestockServiceTest {
     }
 
     @Test void unscopedProductAndSkuNeverReachTheStockDomain() {
-        assertEquals(404, assertThrows(Fault.class, () -> service.inventory(22, 0)).status);
+        assertEquals(404, assertThrows(Fault.class, () -> service.inventory(22, 0, null)).status);
         assertEquals(404, assertThrows(Fault.class, () -> service.history(21, 32, null)).status);
         assertEquals(404, assertThrows(Fault.class, () -> service.restock(41, 21, 32, "key", "nonce", 5, "补货")).status);
         verifyNoInteractions(stock, tx);
@@ -58,15 +58,44 @@ class StockRestockServiceTest {
 
     @Test void exposesOnlyBalancesOnTheCurrentCatalogPageAndKeepsMissingStockDistinct() {
         when(catalog.managesPublishedProduct(11, 21)).thenReturn(true);
-        when(catalog.inventoryPage(11, 21, 30, 31)).thenReturn(LongStream.rangeClosed(31, 61)
+        when(catalog.inventoryPage(11, 21, 30, null, 31)).thenReturn(LongStream.rangeClosed(31, 61)
             .mapToObj(id -> new StockRestockCatalogMapper.Variant(id, "规格" + id)).toList());
         when(stock.balances(LongStream.rangeClosed(31, 60).boxed().toList()))
             .thenReturn(List.of(new Balance(31, 20, 5, 4, 11)));
-        var page = service.inventory(21, 30);
+        var page = service.inventory(21, 30, null);
         assertEquals(30, page.variants().size());
         assertEquals("60", page.nextSku());
         assertEquals(4L, page.variants().getFirst().reservedQty());
         assertNull(page.variants().get(1).availableQty());
+    }
+
+    @Test void lowStockFillsPagesAcrossExcludedBatchesAndResumesAtLastVisibleSku() {
+        var excluded = LongStream.rangeClosed(1, 100).mapToObj(id -> new Balance(id, 2, 0, 2, 0)).toList();
+        var eligible = LongStream.rangeClosed(101, 131).mapToObj(id -> new Balance(id, 5, 2, 3, 0)).toList();
+        when(stock.lowStockCandidates(2, 0, 100)).thenReturn(excluded);
+        when(stock.lowStockCandidates(2, 100, 100)).thenReturn(eligible);
+        when(stock.lowStockCandidates(2, 130, 100)).thenReturn(List.of(eligible.getLast()));
+        var visible = LongStream.iterate(131, id -> id - 1).limit(31)
+            .mapToObj(id -> new StockRestockCatalogMapper.LiveVariant(id, 21, "商品", "规格" + id)).toList();
+        when(catalog.liveVariants(11, eligible.stream().map(Balance::sku).toList())).thenReturn(visible);
+        when(catalog.liveVariants(11, List.of(131L))).thenReturn(List.of(visible.getFirst()));
+
+        var page = service.lowStock(2, 0);
+        assertEquals(30, page.items().size());
+        assertEquals("101", page.items().getFirst().skuId());
+        assertEquals(2, page.items().getFirst().availableQty());
+        assertEquals(3, page.items().getFirst().reservedQty());
+        assertEquals("130", page.nextSku());
+        var last = service.lowStock(2, Long.parseLong(page.nextSku()));
+        assertEquals(1, last.items().size());
+        assertEquals("规格131", last.items().getFirst().spec());
+        assertNull(last.nextSku());
+    }
+
+    @Test void lowStockRejectsOutOfRangeThresholdsBeforeReadingBalances() {
+        assertEquals(400, assertThrows(Fault.class, () -> service.lowStock(-1, 0)).status);
+        assertEquals(400, assertThrows(Fault.class, () -> service.lowStock(CAPACITY_LIMIT + 1, 0)).status);
+        verifyNoInteractions(stock, catalog);
     }
 
     @Test void historyIsScopedAndUsesLastReturnedEntryAsCursor() {

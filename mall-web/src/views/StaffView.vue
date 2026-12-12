@@ -23,6 +23,7 @@ import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.v
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
 import StockRestockDialog from '@/components/storefront/StockRestockDialog.vue'
+import LowStockList from '@/components/storefront/LowStockList.vue'
 import OrderShipmentDialog from '@/components/storefront/OrderShipmentDialog.vue'
 import AfterSaleQueue from '@/components/storefront/AfterSaleQueue.vue'
 import { afterSaleEligible } from '@/data/afterSales'
@@ -31,7 +32,8 @@ const router=useRouter()
 const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
-const tab=ref<'products'|'chat'|'orders'|'after-sales'>(isOps.value?'products':'chat')
+const tab=ref<'products'|'low-stock'|'chat'|'orders'|'after-sales'>(isOps.value?'products':'chat')
+const lowStockRefresh=ref(0)
 const afterSaleOrder=ref('')
 const afterSaleVersion=ref(0)
 const afterSaleRefresh=ref(0)
@@ -86,7 +88,7 @@ const draftAttempt=ref<{key:string;body:Omit<ProductDraft,'brandId'>&{brandId:st
 const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).map(c=>[c.id,c.label])))
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
-function setTab(next:'products'|'chat'|'orders'){tab.value=next;void refresh()}
+function setTab(next:'products'|'low-stock'|'chat'|'orders'){tab.value=next;void refresh()}
 function showAfterSales(orderId=''){
   afterSaleOrder.value=orderId
   afterSaleVersion.value++
@@ -131,6 +133,7 @@ async function refresh(){
   error.value=''
   try{
     if(tab.value==='after-sales')afterSaleRefresh.value++
+    if(tab.value==='low-stock')lowStockRefresh.value++
     if(tab.value==='orders'){
       if(selectedOrderId.value) await lookupOrder(selectedOrderId.value)
       else await commerce.filterOrders(props.mode)
@@ -272,12 +275,14 @@ function exit(){
       </div>
     </header>
     <div class="staff-nav">
-      <button class="demo-btn" @click="setTab(isOps?'products':'chat')">{{ isOps?'自营商品':'客服会话' }}</button>
-      <button class="demo-btn" @click="setTab('orders')">订单查询</button>
-      <button class="demo-btn" @click="showAfterSales()">订单售后</button>
+      <button class="demo-btn" :aria-pressed="tab==='products'||tab==='chat'" @click="setTab(isOps?'products':'chat')">{{ isOps?'自营商品':'客服会话' }}</button>
+      <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='low-stock'" @click="setTab('low-stock')">低库存</button>
+      <button class="demo-btn" :aria-pressed="tab==='orders'" @click="setTab('orders')">订单查询</button>
+      <button class="demo-btn" :aria-pressed="tab==='after-sales'" @click="showAfterSales()">订单售后</button>
       <button class="demo-btn" @click="refresh">刷新</button>
     </div>
-    <p v-if="error || (tab !== 'after-sales' && commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
+    <p v-if="error || (tab !== 'after-sales' && tab !== 'low-stock' && commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
+    <LowStockList v-if="isOps && tab==='low-stock'" :key="session.account?.id" :refresh-token="lowStockRefresh" />
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
@@ -394,6 +399,7 @@ function exit(){
 
 <style scoped>
 .staff-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.staff-nav [aria-pressed="true"]{background:var(--mall-tint);border-color:var(--mall-accent-border);color:var(--mall-accent)}
 .staff-row,.staff-chat{padding:14px}
 .staff-row{display:flex;justify-content:space-between;align-items:center}
 .staff-draft-actions{display:flex;align-items:center;gap:10px}
@@ -404,4 +410,11 @@ function exit(){
 .staff-order-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .staff-order-search :deep(.el-input){width:min(100%,260px)}
 .staff-chat form{display:flex;gap:8px}
+@media (max-width: 560px) {
+  .commerce-page { width: calc(100% - 32px); }
+  .commerce-heading { align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+  .commerce-heading h1 { font-size: 22px; }
+  .commerce-heading .staff-nav { margin-bottom: 0; }
+  .staff-nav .demo-btn { padding-inline: 8px; }
+}
 </style>

@@ -7,6 +7,14 @@ from uuid import uuid4
 
 from refinement_fixtures import Client, idem
 
+LOW_STOCK = "/operations/inventory/low-stock"
+
+
+def low_stock_item(client, sku, threshold):
+    page, headers = client.call(f"{LOW_STOCK}?threshold={threshold}&afterSku={int(sku) - 1}", with_headers=True)
+    assert headers.get("Cache-Control") == "no-store"
+    return next((item for item in page["items"] if item["skuId"] == sku), None)
+
 
 def assert_balance(client, inventory, sku, expected):
     variants = client.call(inventory)["variants"]
@@ -56,9 +64,21 @@ def main():
     operator.call(adjustments, "POST", adjustment, headers=idem(), status=404)
     operator.call(restocks, "POST", change, headers=request, status=404)
     operator.call(f"{root}/draft-inventory/{sku}", "POST", {"quantity": 1}, headers=idem())
+    assert low_stock_item(operator, sku, 1) is None
     assert operator.call(f"{root}/publish", "POST", headers=idem()) == {"productId": pid, "activatedSkus": 1}
     assert_balance(operator, inventory, sku, (1, 1, 0, 0))
     assert operator.call(restocks)["entries"] == []
+    assert low_stock_item(operator, sku, 0) is None
+    assert low_stock_item(operator, sku, 1) == {
+        "productId": pid, "name": seed["name"], "skuId": sku, "spec": seed["spec"],
+        "availableQty": 1, "reservedQty": 0,
+    }
+    assert operator.call(f"{inventory}?skuId={sku}") == operator.call(inventory)
+    assert operator.call(f"{inventory}?skuId={other['skuId']}")["variants"] == []
+    operator.call(f"{inventory}?skuId={sku}&afterSku={sku}", status=400)
+    for query in ("threshold=-1", "threshold=1.5", "threshold=9000000000000001", "threshold=1&afterSku=0"):
+        operator.call(f"{LOW_STOCK}?{query}", status=400)
+    guest.call(f"{LOW_STOCK}?threshold=1", status=401)
 
     guest.call(inventory, status=401)
     guest.call(export, status=401)
@@ -66,6 +86,7 @@ def main():
     guest.call(adjustment_export, status=401)
     guest.call(restocks, "POST", change, headers=request, status=401)
     for client in (buyer, support):
+        client.call(f"{LOW_STOCK}?threshold=1", status=403)
         client.call(inventory, status=403)
         client.call(restocks, status=403)
         client.call(export, status=403)
@@ -90,6 +111,8 @@ def main():
     original = buyer.call("/orders", "POST", checkout, headers=idem())
     assert original["status"] == 10 and original["totalCents"] == 1200
     assert_balance(operator, inventory, sku, (1, 0, 1, 0))
+    reserved_out = low_stock_item(operator, sku, 0)
+    assert (reserved_out["availableQty"], reserved_out["reservedQty"]) == (0, 1)
     assert not guest.call(f"/catalog/products/{pid}")[0]["available"]
 
     start = Barrier(2, timeout=5)
@@ -119,6 +142,8 @@ def main():
     assert row[2].endswith("Z") and row[3:] == ["3", "'" + change["reason"]]
     print("PASS CSV export scope, attachment format and formula-safe rows")
     assert_balance(operator, inventory, sku, (4, 3, 1, 0))
+    assert low_stock_item(operator, sku, 1) is None
+    print("PASS scoped low stock includes reserved-out SKUs and removes replenished SKUs above the threshold")
     assert guest.call(f"/catalog/products/{pid}")[0]["available"]
     print("PASS concurrent exact retries apply one replenishment and preserve the reserved unit")
 
@@ -147,6 +172,7 @@ def main():
     assert reduced["id"] and reduced["createdAt"] and reduced["actorId"] == actor["id"]
     assert reduced["quantity"] == -3 and reduced["reason"] == adjustment["reason"]
     assert reduced["availableBefore"] == 3 and reduced["availableAfter"] == 0
+    assert low_stock_item(operator, sku, 0)["availableQty"] == 0
     assert operator.call(adjustments, "POST", adjustment, headers=retryable) == reduced
     mismatch = operator.call(adjustments, "POST", adjustment | {"reason": "改过的盘点原因"}, headers=retryable, status=409)
     assert mismatch["code"] == "STOCK_ADJUSTMENT_CONFLICT"

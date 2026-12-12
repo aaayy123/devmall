@@ -47,7 +47,7 @@ interface StockAttempt {
   availableBefore?: number
 }
 
-const props = defineProps<{ productId: string }>()
+const props = defineProps<{ productId: string; skuId?: string }>()
 const emit = defineEmits<{ close: []; replenished: [] }>()
 const session = useDemoSession()
 const operatorId = session.account?.id
@@ -128,11 +128,11 @@ async function loadInventory(cursor = afterSku.value) {
   inventoryError.value = ''
   try {
     const { data } = await http.get<InventoryPage>(endpoint, {
-      params: { afterSku: cursor ?? undefined }, signal: abort.signal,
+      params: { afterSku: cursor ?? undefined, skuId: props.skuId }, signal: abort.signal,
     })
-    inventory.value = data.variants
+    inventory.value = props.skuId ? data.variants.filter(variant => variant.id === props.skuId) : data.variants
     afterSku.value = cursor
-    nextSku.value = data.nextSku
+    nextSku.value = props.skuId ? null : data.nextSku
     inventoryLoaded.value = true
     if (!inventory.value.some(variant => variant.id === selectedId.value)) {
       selectedId.value = inventory.value[0]?.id ?? ''
@@ -285,10 +285,13 @@ onUnmounted(() => abort.abort())
     :show-close="!saving" :close-on-press-escape="!saving" :close-on-click-modal="false"
     @update:model-value="value => { if (!value && !saving) emit('close') }">
     <div class="restock-toolbar">
-      <label for="restock-sku">商品规格</label>
-      <ElSelect v-model="selectedId" id="restock-sku" aria-label="商品规格" :disabled="!inventory.length || loadingInventory || saving">
-        <ElOption v-for="variant in inventory" :key="variant.id" :label="variant.spec" :value="variant.id" />
-      </ElSelect>
+      <strong v-if="skuId" class="restock-target">{{ selected?.spec ?? '商品规格' }} · SKU {{ skuId }}</strong>
+      <template v-else>
+        <label for="restock-sku">商品规格</label>
+        <ElSelect v-model="selectedId" id="restock-sku" aria-label="商品规格" :disabled="!inventory.length || loadingInventory || saving">
+          <ElOption v-for="variant in inventory" :key="variant.id" :label="variant.spec" :value="variant.id" />
+        </ElSelect>
+      </template>
       <ElButton :loading="loadingInventory" :disabled="saving" @click="loadInventory()">刷新库存</ElButton>
     </div>
     <div v-if="previousPages.length || nextSku" class="restock-pagination" aria-label="规格分页">
@@ -360,6 +363,7 @@ onUnmounted(() => abort.abort())
 <style scoped>
 .restock-toolbar, .restock-pagination, .restock-history-heading { display: flex; align-items: center; gap: 12px; }
 .restock-toolbar label { flex-shrink: 0; }
+.restock-target { flex: 1; overflow-wrap: anywhere; }
 .restock-toolbar :deep(.el-select) { flex: 1; min-width: 0; }
 .restock-pagination, .restock-history-more, .restock-form { margin-top: 12px; }
 .restock-balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }

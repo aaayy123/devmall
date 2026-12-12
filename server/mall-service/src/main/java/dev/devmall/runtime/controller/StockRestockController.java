@@ -32,9 +32,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/operations/products/{product}/inventory")
+@RequestMapping("/api/v1/operations")
 @PreAuthorize("hasAnyRole('OPERATOR','SUPER_ADMIN')")
 public class StockRestockController {
+    private static final String INVENTORY = "/products/{product}/inventory";
     private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
     private static final Pattern FORMULA_PREFIX = Pattern.compile("^[\\p{Z}\\p{C}\\s]*[=+@＝＋－＠-]");
 
@@ -54,15 +55,26 @@ public class StockRestockController {
         this.limits = limits;
     }
 
-    @GetMapping
-    public ResponseEntity<StockRestockService.Inventory> inventory(@AuthenticationPrincipal Jwt jwt,
-            @PathVariable String product, @RequestParam(required = false) String afterSku) {
+    @GetMapping("/inventory/low-stock")
+    public ResponseEntity<StockRestockService.LowStockPage> lowStock(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam long threshold, @RequestParam(required = false) String afterSku) {
         limits.hit("stock-restock-read", jwt.getSubject(), 120, 60);
-        var page = stock.inventory(Ids.read(product), afterSku == null ? 0L : Ids.read(afterSku));
+        var page = stock.lowStock(threshold, afterSku == null ? 0L : Ids.read(afterSku));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
-    @GetMapping("/{sku}/restocks")
+    @GetMapping(INVENTORY)
+    public ResponseEntity<StockRestockService.Inventory> inventory(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String product, @RequestParam(required = false) String afterSku,
+            @RequestParam(required = false) String skuId) {
+        limits.hit("stock-restock-read", jwt.getSubject(), 120, 60);
+        if (afterSku != null && skuId != null) throw Fault.bad("INVALID_INPUT");
+        var page = stock.inventory(Ids.read(product), afterSku == null ? 0L : Ids.read(afterSku),
+            skuId == null ? null : Ids.read(skuId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+    }
+
+    @GetMapping(INVENTORY + "/{sku}/restocks")
     public ResponseEntity<StockRestockService.History> history(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String product, @PathVariable String sku, @RequestParam(required = false) String before) {
         limits.hit("stock-restock-read", jwt.getSubject(), 120, 60);
@@ -70,7 +82,7 @@ public class StockRestockController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
-    @GetMapping("/{sku}/adjustments")
+    @GetMapping(INVENTORY + "/{sku}/adjustments")
     public ResponseEntity<StockRestockService.AdjustmentHistory> adjustments(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String product, @PathVariable String sku, @RequestParam(required = false) String before) {
         limits.hit("stock-restock-read", jwt.getSubject(), 120, 60);
@@ -78,7 +90,7 @@ public class StockRestockController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
-    @GetMapping("/{sku}/restocks/export")
+    @GetMapping(INVENTORY + "/{sku}/restocks/export")
     public ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
             @PathVariable String sku) {
         long skuId = Ids.read(sku);
@@ -91,7 +103,7 @@ public class StockRestockController {
         return csvAttachment("restocks-" + skuId + ".csv", content);
     }
 
-    @GetMapping("/{sku}/adjustments/export")
+    @GetMapping(INVENTORY + "/{sku}/adjustments/export")
     public ResponseEntity<byte[]> exportAdjustments(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
             @PathVariable String sku) {
         long skuId = Ids.read(sku);
@@ -127,7 +139,7 @@ public class StockRestockController {
         return '"' + safe.replace("\"", "\"\"") + '"';
     }
 
-    @PostMapping("/{sku}/restocks")
+    @PostMapping(INVENTORY + "/{sku}/restocks")
     public ResponseEntity<StockRestockService.Entry> restock(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
             @PathVariable String sku, @Valid @RequestBody RestockRequest input, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader("X-Request-Nonce") String nonce, @RequestHeader("X-Request-Time") long time, HttpServletRequest request) {
@@ -136,7 +148,7 @@ public class StockRestockController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(entry);
     }
 
-    @PostMapping("/{sku}/adjustments")
+    @PostMapping(INVENTORY + "/{sku}/adjustments")
     public ResponseEntity<StockRestockService.AdjustmentEntry> adjust(@AuthenticationPrincipal Jwt jwt, @PathVariable String product,
             @PathVariable String sku, @Valid @RequestBody AdjustmentRequest input, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader("X-Request-Nonce") String nonce, @RequestHeader("X-Request-Time") long time, HttpServletRequest request) {

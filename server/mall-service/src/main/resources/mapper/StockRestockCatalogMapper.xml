@@ -7,6 +7,14 @@
             <arg column="spec_label" javaType="string"/>
         </constructor>
     </resultMap>
+    <resultMap id="LiveVariant" type="dev.devmall.runtime.mapper.StockRestockCatalogMapper$LiveVariant">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="name" javaType="string"/>
+            <arg column="spec_label" javaType="string"/>
+        </constructor>
+    </resultMap>
     <sql id="publishedProduct">
         FROM product p JOIN storefront_config c ON c.slot=1 AND c.shop_id=p.shop_id
         JOIN shop h ON h.id=p.shop_id
@@ -28,6 +36,20 @@
     </select>
     <select id="inventoryPage" resultMap="Variant">
         SELECT s.id,s.spec_label <include refid="publishedVariants"/>
-        AND s.id&gt;#{afterSku} ORDER BY s.id LIMIT #{limit}
+        AND s.id&gt;#{afterSku}
+        <if test="sku != null">AND s.id=#{sku}</if>
+        ORDER BY s.id LIMIT #{limit}
+    </select>
+    <select id="liveVariants" resultMap="LiveVariant">
+        SELECT s.id,s.product_id,p.name,s.spec_label <include refid="publishedProduct"/>
+        JOIN product_sku s ON s.product_id=p.id
+        WHERE p.shop_id=#{shop} AND p.status=1 AND p.is_deleted=0
+        AND h.status=1 AND h.is_deleted=0 AND s.status=1 AND s.is_deleted=0
+        <choose>
+            <when test="skus != null and !skus.isEmpty()">
+                AND s.id IN <foreach collection="skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
     </select>
 </mapper>

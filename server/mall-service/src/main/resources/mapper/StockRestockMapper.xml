@@ -42,6 +42,11 @@
             <otherwise>WHERE 1=0</otherwise>
         </choose>
     </select>
+    <select id="lowStockCandidates" resultMap="Balance">
+        SELECT sku_id,capacity_qty,available_qty,reserved_qty,sold_qty FROM stock
+        WHERE sku_id&gt;#{afterSku} AND available_qty&lt;=#{threshold}
+        ORDER BY sku_id LIMIT #{limit}
+    </select>
     <select id="lockCapacity" resultType="long">
         SELECT capacity_qty FROM stock WHERE sku_id=#{sku} FOR UPDATE
     </select>
