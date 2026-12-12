@@ -6,6 +6,8 @@ import HomeCarousel from '@/components/storefront/HomeCarousel.vue'
 import ProductIllustration from '@/components/storefront/ProductIllustration.vue'
 import StoreIcon from '@/components/storefront/StoreIcon.vue'
 import ProductActions from '@/components/storefront/ProductActions.vue'
+import CompareToggle from '@/components/storefront/CompareToggle.vue'
+import CompareDrawer from '@/components/storefront/CompareDrawer.vue'
 import SearchAlternatives from '@/components/storefront/SearchAlternatives.vue'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import { errorText } from '@/api/http'
@@ -148,13 +150,14 @@ watch(()=>route.query,()=>{
             <span v-if="product.isNew" class="product-tag">新品</span>
           </div>
           <div class="product-copy">
-            <h3><RouterLink :to="{name:'product-detail',params:{id:product.id}}">{{ product.name }}</RouterLink></h3>
+            <h3><RouterLink :to="{name:'product-detail',params:{id:product.id},query:{sku:product.skuId}}">{{ product.name }}</RouterLink></h3>
             <p>{{ product.description }}</p>
             <div class="product-meta">
               <span class="price">{{ priceLabel(product.price) }}</span>
               <ShopTag :shop-id="product.shopId" />
             </div>
             <ProductActions :product="product" />
+            <CompareToggle :product="product" />
           </div>
         </li>
       </ul>
@@ -163,6 +166,7 @@ watch(()=>route.query,()=>{
         <button type="button" class="demo-btn" :disabled="loading" @click="loadPage(true)">{{ loading ? '正在加载…' : '加载更多商品' }}</button>
       </p>
     </section>
+    <CompareDrawer />
   </div>
 </template>
 
