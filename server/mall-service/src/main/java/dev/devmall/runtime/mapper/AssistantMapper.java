@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface AssistantMapper {
-    record Turn(long id, byte[] question, byte[] answer, byte[] requestHash, Integer rating, Timestamp time) {}
+    record Turn(long id, byte[] question, byte[] answer, byte[] requestHash, Integer rating, String reason, Timestamp time) {}
     record Pair(long user, long session, long questionId, long answerId, byte[] key, byte[] hash,
                 byte[] question, byte[] answer, int input, int output) {}
     record Log(long id, long user, long session, String model, long inputTokens, long outputTokens,
@@ -28,5 +28,6 @@ public interface AssistantMapper {
     int save(Pair pair);
     int log(Log log);
     boolean ownsAnswer(@Param("user") long user, @Param("message") long message);
-    int rate(@Param("id") long id, @Param("user") long user, @Param("message") long message, @Param("rating") int rating);
+    int rate(@Param("id") long id, @Param("user") long user, @Param("message") long message,
+             @Param("rating") int rating, @Param("reason") String reason, @Param("shop") long shop);
 }

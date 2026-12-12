@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('CUSTOMER')")
 public class AssistantController {
     public record Question(@NotBlank @Size(max=300) String question, boolean useModel, String refineAnswerId) {}
-    public record Feedback(@Min(1) @Max(2) int rating) {}
+    public record Feedback(@Min(1) @Max(2) int rating, String reason) {}
     private final AssistantService assistant;
     private final RateLimitService limits;
 
@@ -54,7 +54,7 @@ public class AssistantController {
     public ResponseEntity<Void> rate(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody Feedback input) {
         limits.hit("assistant-rating", jwt.getSubject(), 40, 60);
-        assistant.rate(Ids.user(jwt), Ids.read(id), input.rating());
+        assistant.rate(Ids.user(jwt), Ids.read(id), input.rating(), input.reason());
         return ResponseEntity.noContent().build();
     }
 }

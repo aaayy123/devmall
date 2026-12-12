@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PersistenceConfig {
     @Bean TransactionTemplate aiTx(DomainDatabase db){ return db.transactions("ai"); }
     @Bean AssistantMapper assistantMapper(DomainDatabase db){ return db.mapper("ai",AssistantMapper.class); }
+    @Bean GuideMapper guideMapper(DomainDatabase db){ return db.mapper("ai",GuideMapper.class); }
     @Bean TransactionTemplate userTx(DomainDatabase db){ return db.transactions("user"); }
     @Bean TransactionTemplate cartTx(DomainDatabase db){ return db.transactions("cart"); }
     @Bean TransactionTemplate stockTx(DomainDatabase db){ return db.transactions("stock"); }

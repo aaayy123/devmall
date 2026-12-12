@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.GuideMapper">
+    <resultMap id="doc" type="dev.devmall.runtime.mapper.GuideMapper$Doc">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="published_version" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="revision" type="dev.devmall.runtime.mapper.GuideMapper$Revision">
+        <constructor>
+            <arg column="store_topic" javaType="string"/>
+            <arg column="document_id" javaType="_long"/>
+            <arg column="revision" javaType="_long"/>
+            <arg column="action_code" javaType="string"/>
+            <arg column="title" javaType="string"/>
+            <arg column="body" javaType="string"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="feedback" type="dev.devmall.runtime.mapper.GuideMapper$Feedback">
+        <constructor>
+            <arg column="rating" javaType="_int"/>
+            <arg column="reason_code" javaType="string"/>
+            <arg column="total" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <insert id="ensure">
+        INSERT INTO ai_knowledge_doc(id,shop_id,store_topic,source_key,content_hash,status)
+        VALUES(#{id},#{shop},#{topic},CONCAT('store-guide/',#{topic}),UNHEX(SHA2('',256)),0)
+        ON DUPLICATE KEY UPDATE id=id
+    </insert>
+    <select id="lock" resultMap="doc">
+        SELECT id, version, published_version FROM ai_knowledge_doc
+        WHERE shop_id=#{shop} AND store_topic=#{topic} FOR UPDATE
+    </select>
+    <sql id="revisions">
+        SELECT d.store_topic,r.document_id,r.revision,r.action_code,r.title,r.body,r.actor_id,r.create_time
+        FROM ai_knowledge_doc d JOIN ai_guide_revision r ON d.id=r.document_id AND d.shop_id=r.shop_id
+        WHERE d.shop_id=#{shop} AND d.store_topic IS NOT NULL
+    </sql>
+    <select id="published" resultMap="revision">
+        <include refid="revisions"/> AND d.status=1 AND d.published_version=r.revision AND r.action_code='PUBLISH'
+        ORDER BY d.store_topic
+    </select>
+    <select id="history" resultMap="revision">
+        <include refid="revisions"/> AND d.store_topic=#{topic}
+        ORDER BY r.revision DESC LIMIT 20
+    </select>
+    <insert id="append">
+        INSERT INTO ai_guide_revision(document_id,revision,shop_id,actor_id,action_code,title,body)
+        VALUES(#{document},#{version},#{shop},#{actor},#{action},#{title},#{body})
+    </insert>
+    <update id="advance">
+        UPDATE ai_knowledge_doc SET version=#{version},content_hash=#{hash},published_version=#{published},
+            status=CASE WHEN #{published} IS NOT NULL THEN 1 WHEN #{action}='WITHDRAW' THEN 2 ELSE 0 END
+        WHERE shop_id=#{shop} AND id=#{document} AND version=#{version}-1
+    </update>
+    <select id="feedback" resultMap="feedback">
+        SELECT rating, reason_code, COUNT(*) total FROM ai_feedback
+        WHERE shop_id=#{shop} AND update_time >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL #{days} DAY)
+        GROUP BY rating,reason_code ORDER BY rating,reason_code
+    </select>
+</mapper>

@@ -29,10 +29,11 @@ public class AssistantServiceImpl implements AssistantService {
     private final Ids ids;
     private final ObjectMapper json;
     private final ShoppingModel model;
+    private final GuideService guides;
 
     public AssistantServiceImpl(AssistantMapper chats, ProductMapper products, StockMapper stock, StorePolicy store,
             OrderService orders, CartService cart, @Qualifier("aiTx") TransactionTemplate tx,
-            Secrets secrets, Ids ids, ObjectMapper json, ShoppingModel model) {
+            Secrets secrets, Ids ids, ObjectMapper json, ShoppingModel model, GuideService guides) {
         this.chats = chats;
         this.products = products;
         this.stock = stock;
@@ -44,6 +45,7 @@ public class AssistantServiceImpl implements AssistantService {
         this.ids = ids;
         this.json = json;
         this.model = model;
+        this.guides = guides;
     }
 
     private Turn decode(long user, AssistantMapper.Turn row) {
@@ -51,16 +53,26 @@ public class AssistantServiceImpl implements AssistantService {
             var question = secrets.decrypt(user, "question:" + row.id(), row.question());
             var answer = secrets.decrypt(user, "answer:" + row.id(), row.answer());
             return new Turn(Long.toString(row.id()), question, json.readValue(answer, Answer.class),
-                row.rating(), row.time().getTime());
+                row.rating(), row.reason(), row.time().getTime());
         } catch (JsonProcessingException e) {
             throw Fault.unavailable();
         }
     }
 
+    private static Turn current(Turn turn, List<GuideService.Guide> published) {
+        var ref = turn.answer().citation();
+        if (ref == null || published.stream().anyMatch(g -> g.documentId().equals(ref.documentId())
+                && g.version() == ref.version())) return turn;
+        var expired = new Answer("这份说明已更新或撤下，请重新提问或联系人工客服。", List.of(), "历史说明已失效");
+        return new Turn(turn.id(), turn.question(), expired, turn.rating(), turn.reason(), turn.createdAt());
+    }
+
     public History history(long user, Long before) {
         var rows = chats.recent(user, before);
         var items = rows.stream().limit(20).map(row -> decode(user, row)).toList();
-        return new History(items.reversed(), rows.size() > 20 ? items.getLast().id() : null,
+        var published = items.stream().anyMatch(t -> t.answer().citation() != null) ? guides.published() : List.<GuideService.Guide>of();
+        return new History(items.reversed().stream().map(t -> current(t, published)).toList(),
+            rows.size() > 20 ? items.getLast().id() : null,
             Math.max(0, DAILY_LIMIT - chats.used(user)), model.enabled() && chats.tokenBalance(user) >= ShoppingModel.MAX_TOKENS);
     }
 
@@ -81,11 +93,14 @@ public class AssistantServiceImpl implements AssistantService {
         });
     }
 
-    public void rate(long user, long message, int rating) {
+    public void rate(long user, long message, int rating, String reason) {
+        if (reason != null && (rating != 2 || !Set.of("MISMATCH","OUTDATED","NO_SOURCE","OTHER").contains(reason)))
+            throw Fault.bad("INVALID_INPUT");
+        long shop = store.requiredShop();
         tx.executeWithoutResult(status -> {
             lockedSession(user);
             if (!chats.ownsAnswer(user, message)) throw Fault.missing();
-            chats.rate(ids.next(), user, message, rating);
+            chats.rate(ids.next(), user, message, rating, reason, shop);
         });
     }
 
@@ -101,7 +116,9 @@ public class AssistantServiceImpl implements AssistantService {
             if (prior.isPresent()) {
                 if (prior.get().requestHash() == null) throw new Fault(410, "ASSISTANT_REMOVED");
                 if (!MessageDigest.isEqual(hash, prior.get().requestHash())) throw Fault.conflict("ASSISTANT_CONFLICT");
-                return new Result(decode(user, prior.get()), DAILY_LIMIT - chats.used(user));
+                var existing = decode(user, prior.get());
+                return new Result(existing.answer().citation() == null ? existing : current(existing, guides.published()),
+                    DAILY_LIMIT - chats.used(user));
             }
             if (chats.used(user) >= DAILY_LIMIT) throw new Fault(429, "ASSISTANT_QUOTA");
             var text = question.strip();
@@ -135,12 +152,19 @@ public class AssistantServiceImpl implements AssistantService {
     }
 
     static boolean canAskModel(String text) {
-        return !text.contains("购物车") && !ACCOUNT.matcher(text).find() && text.equals(redact(text))
+        return !text.contains("购物车") && !ACCOUNT.matcher(text).find() && GuideTopics.classify(text) == null && text.equals(redact(text))
             && text.matches("[\\p{IsHan}a-zA-Z0-9 ¥￥，,。.?？!！]{1,120}")
             && text.matches(".*(买|选|推荐|预算|想要|适合|找|商品|元|以内|多少钱).*");
     }
 
     private Answer answer(long user, String text, ShoppingModel.Usage usage) {
+        String topic = GuideTopics.classify(text);
+        if (topic != null) {
+            return guides.published().stream().filter(g -> topic.equals(g.topic())).findFirst()
+                .map(g -> new Answer(g.body(), List.of(), "店铺公开说明", null,
+                    new Citation(g.topic(), g.title(), g.version(), g.updatedAt(), g.documentId())))
+                .orElseGet(() -> new Answer("店铺尚未发布这项说明。请联系人工客服确认。", List.of(), "暂无公开说明"));
+        }
         if (text.contains("购物车")) {
             var lines = cart.lines(user);
             long blocked = lines.stream().filter(line -> !line.available()).count();
@@ -209,6 +233,6 @@ public class AssistantServiceImpl implements AssistantService {
         } else {
             note += "以下规格查询时有货，按价格从低到高排列。";
         }
-        return new Answer(note, cards, source, reusable ? new Search(keyword, budget, next) : null);
+        return new Answer(note, cards, source, reusable ? new Search(keyword, budget, next) : null, null);
     }
 }

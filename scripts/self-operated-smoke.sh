@@ -19,3 +19,4 @@ python scripts/verify_stock_restock.py
 python scripts/verify_cart_reorder.py
 python scripts/verify_order_picking.py
 python scripts/verify_customer_paths.py
+python scripts/verify_store_guides.py

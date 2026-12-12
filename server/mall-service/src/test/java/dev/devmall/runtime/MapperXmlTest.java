@@ -22,7 +22,7 @@ class MapperXmlTest {
         CartCleanupMapper.class,CatalogDraftMapper.class,CatalogEditMapper.class,CatalogPublicationMapper.class,CatalogTaxonomyMapper.class,FavoriteMapper.class,MessageMapper.class,OrderReadMapper.class,OrderWriteMapper.class,OrderAfterSaleMapper.class,
         PaymentMapper.class,ProductMapper.class,PromotionMapper.class,SearchMapper.class,StockMapper.class,StockInitializationMapper.class,
         StockRestockCatalogMapper.class,StockRestockMapper.class,StockArrivalMapper.class,AssistantMapper.class,
-        OrderReviewMapper.class,RecentViewMapper.class);
+        GuideMapper.class,OrderReviewMapper.class,RecentViewMapper.class);
 
     @BeforeAll static void loadMappers() throws Exception {
         load("OrderShardTables.xml");

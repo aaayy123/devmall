@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { errorText, http } from '@/api/http'
 import { demoShops } from '@/data/storefront'
+import { feedbackReasons, type Citation } from '@/data/storeGuides'
 import StoreIcon from '@/components/storefront/StoreIcon.vue'
 import { useDemoSession } from '@/stores/demoSession'
 
@@ -19,8 +20,9 @@ interface Search { keyword: string, budgetCents: number | null, nextBudgetCents:
 interface Turn {
   id: string
   question: string
-  answer: { text: string, cards: Card[], source: string, search?: Search | null }
+  answer: { text: string, cards: Card[], source: string, search?: Search | null, citation?: Citation | null }
   rating: number | null
+  reason?: string | null
   createdAt: number
 }
 interface History { items: Turn[], remaining: number, before: string | null, modelAvailable: boolean }
@@ -43,7 +45,7 @@ const confirmClear = ref<HTMLDialogElement>()
 const clearError = ref('')
 const summary = ref('')
 const transferError = ref('')
-const suggestions = ['100 元以内的商品', '推荐咖啡', '检查购物车', '我的订单']
+const suggestions = ['100 元以内的商品', '推荐咖啡', '检查购物车', '我的订单', '退换货条件', '怎么开发票']
 let pending: { body: string, key: string } | undefined
 let transfer: { text: string, key: string } | undefined
 let generation = 0
@@ -158,14 +160,17 @@ async function clearHistory() {
     if (owner === generation) busy.value = false
   }
 }
-async function rate(turn: Turn, rating: number) {
-  if (busy.value || turn.rating === rating) return
+async function rate(turn: Turn, rating: number, reason: string | null = null) {
+  if (busy.value || (turn.rating === rating && (turn.reason ?? null) === reason)) return
   const owner = generation
   busy.value = true
   error.value = ''
   try {
-    await http.put('/assistant/answers/' + turn.id + '/rating', { rating })
-    if (owner === generation) turn.rating = rating
+    await http.put('/assistant/answers/' + turn.id + '/rating', { rating, reason })
+    if (owner === generation) {
+      turn.rating = rating
+      turn.reason = reason
+    }
   } catch (e) {
     if (owner === generation) error.value = errorText(e)
   } finally {
@@ -222,6 +227,10 @@ async function send() {
           <p class="question">{{ turn.question }}</p>
           <small>{{ turn.answer.source }} · {{ dayjs(turn.createdAt).format('MM-DD HH:mm') }}</small>
           <p class="answer">{{ turn.answer.text }}</p>
+          <p v-if="turn.answer.citation" class="citation">
+            引自《{{ turn.answer.citation.title }}》 · 第 {{ turn.answer.citation.version }} 版 ·
+            {{ dayjs(turn.answer.citation.updatedAt).format('YYYY-MM-DD HH:mm') }} 发布
+          </p>
           <div v-if="turn.answer.cards.length" class="cards">
             <RouterLink v-for="card in turn.answer.cards" :key="card.skuId ?? card.id ?? card.kind" :to="link(card)">
               <strong>{{ card.title }}</strong>
@@ -231,8 +240,13 @@ async function send() {
           <div class="tools">
             <button v-if="turn.answer.search" :disabled="busy || !remaining" @click="adjust(turn)">调整预算</button>
             <button :aria-pressed="turn.rating === 1" :disabled="busy" @click="rate(turn, 1)">有帮助</button>
-            <button :aria-pressed="turn.rating === 2" :disabled="busy" @click="rate(turn, 2)">没解决</button>
+            <button :aria-pressed="turn.rating === 2" :disabled="busy" @click="rate(turn, 2, turn.reason)">没解决</button>
             <button v-if="demoShops[0]" :disabled="busy" @click="prepare(turn)">转人工客服</button>
+          </div>
+          <div v-if="turn.rating === 2" class="tools reasons" role="group" aria-label="未解决原因">
+            <span>原因（可选）</span>
+            <button v-for="(label, reason) in feedbackReasons" :key="reason" :disabled="busy"
+              :aria-pressed="turn.reason === reason" @click="rate(turn, 2, turn.reason === reason ? null : reason)">{{ label }}</button>
           </div>
           <form v-if="editing === turn.id && turn.answer.search" class="adjust" @submit.prevent="ask(turn.id)">
             <label>
@@ -300,7 +314,9 @@ small, .tools, .welcome p, label { color: var(--mall-muted); font-size: 13px; }
 article { overflow-wrap: anywhere; }
 article + article { margin-top: 28px; }
 .question { width: fit-content; max-width: 88%; margin: 0 0 14px auto; padding: 10px 15px; border-radius: 14px 14px 3px 14px; background: var(--mall-action); color: var(--mall-on-action); }
-.answer { margin: 6px 0 10px; line-height: 1.7; }
+.answer { margin: 6px 0 10px; line-height: 1.7; white-space: pre-line; }
+.citation { margin: 0 0 9px; padding: 8px 10px; font-size: 13px; border-left: 3px solid var(--mall-accent); color: var(--mall-muted); background: var(--mall-canvas); }
+.reasons { padding: 7px 12px; background: var(--mall-canvas); border-radius: 8px; }
 .cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin-bottom: 10px; }
 .cards a { display: grid; align-content: start; gap: 5px; font-size: 14px; border: 1px solid var(--mall-border); border-radius: 10px; padding: 13px; }
 .cards a:hover { border-color: var(--mall-accent); }

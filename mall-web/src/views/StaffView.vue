@@ -21,6 +21,8 @@ import { useDemoSession } from '@/stores/demoSession'
 import OrderPager from '@/components/storefront/OrderPager.vue'
 import OrderPicking from '@/components/storefront/OrderPicking.vue'
 import OrderReviewQueue from '@/components/storefront/OrderReviewQueue.vue'
+import GuideStudio from '@/components/storefront/GuideStudio.vue'
+import SupportSuggestion from '@/components/storefront/SupportSuggestion.vue'
 import DraftInventoryDialog from '@/components/storefront/DraftInventoryDialog.vue'
 import CatalogEditDialog from '@/components/storefront/CatalogEditDialog.vue'
 import CatalogTaxonomyDialog from '@/components/storefront/CatalogTaxonomyDialog.vue'
@@ -35,9 +37,10 @@ const commerce=useDemoCommerce()
 const session=useDemoSession()
 const isOps=computed(()=>props.mode==='operator')
 const picking=ref<InstanceType<typeof OrderPicking>>()
-type StaffTab = 'products'|'low-stock'|'chat'|'orders'|'after-sales'|'reviews'
+type StaffTab = 'products'|'low-stock'|'chat'|'orders'|'after-sales'|'reviews'|'guides'
 const tab=ref<StaffTab>(isOps.value?'products':'chat')
 const reviewRefresh=ref(0)
+const guideRefresh=ref(0)
 const lowStockRefresh=ref(0)
 const afterSaleOrder=ref('')
 const afterSaleVersion=ref(0)
@@ -93,6 +96,8 @@ const draftAttempt=ref<{key:string;body:Omit<ProductDraft,'brandId'>&{brandId:st
 const parentNames=computed(()=>new Map(categories.value.filter(c=>!c.parentId).map(c=>[c.id,c.label])))
 const leafCategories=computed(()=>categories.value.filter(c=>c.parentId&&parentNames.value.has(c.parentId)))
 const thread=computed(()=>threads.value.find(t=>t.id===active.value)??threads.value[0])
+const lastMessage=computed(()=>thread.value?.messages.at(-1))
+watch([()=>thread.value?.id,()=>session.account?.id],()=>{draft.value=''})
 function setTab(next: StaffTab){tab.value=next;void refresh()}
 function showAfterSales(orderId=''){
   afterSaleOrder.value=orderId
@@ -140,6 +145,7 @@ async function refresh(){
     if(tab.value==='after-sales')afterSaleRefresh.value++
     if(tab.value==='low-stock')lowStockRefresh.value++
     if(tab.value==='reviews')reviewRefresh.value++
+    if(tab.value==='guides')guideRefresh.value++
     if(tab.value==='orders'){
       if(selectedOrderId.value) await lookupOrder(selectedOrderId.value)
       else await commerce.filterOrders(props.mode)
@@ -263,7 +269,11 @@ function shipmentSaved(){
 function reply(){
   const row=thread.value, text=draft.value.trim()
   if(!row||!text)return
-  void act(async()=>{threads.value=(await http.post<Thread[]>('/support/chat/'+row.id,{text,requestId:crypto.randomUUID()})).data;draft.value=''})
+  void act(async()=>{
+    const {data}=await http.post<Thread[]>('/support/chat/'+row.id,{text,requestId:crypto.randomUUID()})
+    if(thread.value?.id===row.id && draft.value.trim()===text)draft.value=''
+    threads.value=data
+  })
 }
 function exit(){
   void act(async()=>{await session.signOut();await router.replace({name:'home'})})
@@ -284,6 +294,7 @@ function exit(){
       <button class="demo-btn" :aria-pressed="tab==='products'||tab==='chat'" @click="setTab(isOps?'products':'chat')">{{ isOps?'自营商品':'客服会话' }}</button>
       <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='low-stock'" @click="setTab('low-stock')">低库存</button>
       <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='reviews'" @click="setTab('reviews')">评价审核</button>
+      <button v-if="isOps" class="demo-btn" :aria-pressed="tab==='guides'" @click="setTab('guides')">助手知识库</button>
       <button class="demo-btn" :aria-pressed="tab==='orders'" @click="setTab('orders')">订单查询</button>
       <button class="demo-btn" :aria-pressed="tab==='after-sales'" @click="showAfterSales()">订单售后</button>
       <button class="demo-btn" @click="refresh">刷新</button>
@@ -291,6 +302,7 @@ function exit(){
     <p v-if="error || (tab !== 'after-sales' && tab !== 'low-stock' && commerce.error && (tab !== 'orders' || !selectedOrderId))" role="alert">{{ error || commerce.error }}</p>
     <LowStockList v-if="isOps && tab==='low-stock'" :key="session.account?.id" :refresh-token="lowStockRefresh" />
     <OrderReviewQueue v-if="isOps && tab==='reviews'" :key="session.account?.id" :refresh-token="reviewRefresh" />
+    <GuideStudio v-if="isOps && tab==='guides'" :key="session.account?.id" :refresh-token="guideRefresh" />
     <div v-if="tab==='products'" class="commerce-stack">
       <div class="staff-nav">
         <el-button type="primary" @click="openProductDraft">{{ draftAttempt?'继续保存草稿':'新建商品草稿' }}</el-button>
@@ -406,7 +418,10 @@ function exit(){
       <p v-if="!thread">还没有顾客咨询。</p>
       <div v-else>
         <p v-for="m in thread.messages" :key="m.id">{{ m.sender==='customer'?'顾客':'客服' }}：{{ m.text }}</p>
-        <form @submit.prevent="reply"><input v-model="draft" maxlength="500" aria-label="回复内容"/><button class="demo-btn" :disabled="busy||!draft.trim()">发送回复</button></form>
+        <SupportSuggestion v-if="lastMessage?.sender==='customer' && !busy" :key="thread.id" :conversation="thread.id"
+          :message="lastMessage.id" :has-draft="!!draft.trim()" @use="draft=$event" />
+        <form @submit.prevent="reply"><textarea v-model="draft" rows="3" maxlength="500" aria-label="回复内容" :disabled="busy"></textarea>
+          <button class="demo-btn" :disabled="busy||!draft.trim()">发送回复</button></form>
       </div>
     </div>
   </main>
@@ -426,7 +441,9 @@ function exit(){
 .order-summary label { white-space:nowrap; cursor:pointer; color:var(--mall-accent); }
 .staff-order-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .staff-order-search :deep(.el-input){width:min(100%,260px)}
-.staff-chat form{display:flex;gap:8px}
+.staff-chat form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.staff-chat p{white-space:pre-wrap;overflow-wrap:anywhere}
+.staff-chat textarea{flex:1;min-width:min(100%,230px);padding:10px;border-radius:8px;border:1px solid var(--mall-border);background:var(--mall-surface);color:inherit;font:inherit}
 @media (max-width: 560px) {
   .commerce-page { width: calc(100% - 32px); }
   .commerce-heading { align-items: flex-start; gap: 8px; flex-wrap: wrap; }

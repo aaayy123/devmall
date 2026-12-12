@@ -8,6 +8,7 @@
             <arg column="answer" javaType="_byte[]"/>
             <arg column="request_hash" javaType="_byte[]"/>
             <arg column="rating" javaType="java.lang.Integer"/>
+            <arg column="reason_code" javaType="string"/>
             <arg column="create_time" javaType="java.sql.Timestamp"/>
         </constructor>
     </resultMap>
@@ -19,7 +20,7 @@
         SELECT id FROM ai_chat_session WHERE assistant_owner=#{user} AND user_id=#{user} AND status=1 AND is_deleted=0 FOR UPDATE
     </select>
     <sql id="turns">
-        SELECT a.id,q.content_cipher question,a.content_cipher answer,a.request_hash,f.rating,a.create_time
+        SELECT a.id,q.content_cipher question,a.content_cipher answer,a.request_hash,f.rating,f.reason_code,a.create_time
         FROM ai_chat_session s JOIN ai_chat_message a ON a.session_id=s.id AND a.user_id=s.user_id AND a.message_role=2
         JOIN ai_chat_message q ON q.session_id=s.id AND q.user_id=s.user_id AND q.request_key=a.request_key AND q.message_role=1
         LEFT JOIN ai_feedback f ON f.user_id=a.user_id AND f.message_id=a.id
@@ -76,7 +77,8 @@
           AND s.assistant_owner=#{user} AND s.status=1 AND s.is_deleted=0)
     </select>
     <insert id="rate">
-        INSERT INTO ai_feedback(id,user_id,message_id,rating) VALUES (#{id},#{user},#{message},#{rating})
-        ON DUPLICATE KEY UPDATE rating=#{rating}
+        INSERT INTO ai_feedback(id,user_id,message_id,rating,reason_code,shop_id)
+        VALUES (#{id},#{user},#{message},#{rating},#{reason},#{shop})
+        ON DUPLICATE KEY UPDATE rating=#{rating},reason_code=#{reason},shop_id=#{shop}
     </insert>
 </mapper>
