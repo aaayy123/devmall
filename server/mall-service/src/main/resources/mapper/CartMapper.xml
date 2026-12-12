@@ -23,6 +23,29 @@
         ORDER BY update_time DESC,id DESC LIMIT 100
     </select>
 
+    <select id="reorderLines" resultMap="Row">
+        SELECT sku_id,product_id,shop_id,quantity,version,checked FROM cart_item
+        WHERE user_id=#{user} AND is_deleted=0
+        <choose>
+            <when test="skus != null and !skus.isEmpty()">
+                AND sku_id IN <foreach collection="skus" item="sku" open="(" separator="," close=")">#{sku}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+        ORDER BY sku_id
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="reorderHash" resultType="_byte[]">
+        SELECT request_hash FROM request_idempotency
+        WHERE user_id=#{user} AND operation='cart.reorder' AND request_key=#{key}
+    </select>
+
+    <insert id="claimReorder">
+        INSERT INTO request_idempotency(id,user_id,operation,request_key,request_hash,nonce_hash,expires_at,status,result_id)
+        VALUES(#{id},#{user},'cart.reorder',#{key},#{body},#{nonce},UTC_TIMESTAMP(3)+INTERVAL 1 DAY,1,#{order})
+    </insert>
+
     <update id="select">
         UPDATE cart_item SET checked=#{checked},version=version+1 WHERE user_id=#{user} AND sku_id=#{sku} AND is_deleted=0
     </update>

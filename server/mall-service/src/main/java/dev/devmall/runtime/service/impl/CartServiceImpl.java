@@ -2,6 +2,7 @@ package dev.devmall.runtime.service.impl;
 
 import dev.devmall.runtime.service.CartService;
 import dev.devmall.runtime.service.CatalogService;
+import dev.devmall.runtime.service.OrderService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,6 +49,86 @@ public class CartServiceImpl implements CartService {
                     "商品已失效",0,"","商品已下架或不再自营");
             }
         }).toList();
+    }
+
+    @Override
+    public List<ReorderLine> reorderPreview(OrderService.View order) {
+        return priceReorder(order, order.items(), false);
+    }
+
+    private List<ReorderLine> priceReorder(OrderService.View order, List<OrderService.Item> items, boolean lock) {
+        var skus = items.stream().map(item -> Ids.read(item.skuId())).sorted().toList();
+        var saved = new HashMap<Long,Row>();
+        for (var row : cartMapper.reorderLines(Ids.read(order.customerId()), skus, lock)) saved.put(row.sku(), row);
+        var available = new HashMap<Long,Long>();
+        for (var row : stock.availableQuantities(skus)) available.put(row.sku(), row.available());
+        var result = new ArrayList<ReorderLine>();
+        for (var item : items) {
+            long sku = Ids.read(item.skuId());
+            var row = saved.get(sku);
+            int inCart = row == null ? 0 : row.amount();
+            try {
+                var quote = catalog.quote(sku);
+                if (quote.product() != Ids.read(item.productId()) || quote.shop() != Ids.read(order.shopId())) {
+                    throw Fault.conflict("PRODUCT_UNAVAILABLE");
+                }
+                long count = available.getOrDefault(sku, 0L);
+                int room = (int) Math.min(99, count) - inCart;
+                int maxAdd = Math.max(0, Math.min(item.quantity(), room));
+                String reason = null;
+                if (maxAdd == 0) {
+                    if (count == 0) reason = "暂时缺货";
+                    else if (inCart >= 99) reason = "购物车已达 99 件上限";
+                    else reason = "购物车已有数量达到当前可售量";
+                }
+                String token = maxAdd == 0 ? null : quoteToken(quote, row);
+                result.add(new ReorderLine(item, quote.name(), quote.spec(), quote.price(), inCart, maxAdd, reason, token));
+            } catch (Fault absent) {
+                if (!"PRODUCT_UNAVAILABLE".equals(absent.code)) throw absent;
+                result.add(new ReorderLine(item, null, null, null, inCart, 0, "原规格已下架或失效", null));
+            }
+        }
+        return result;
+    }
+
+    private String quoteToken(CatalogService.Quote quote, Row row) {
+        var fields = List.of(quote.sku(), quote.name(), quote.spec(), quote.price(),
+            row == null ? 0 : row.amount(), row == null ? "" : row.version());
+        try {
+            return HexFormat.of().formatHex(Secrets.digest(mapper.writeValueAsString(fields)));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    public void reorder(OrderService.View order, SortedMap<Long,ReorderChoice> choices, String key, String nonce) {
+        long user = Ids.read(order.customerId());
+        long orderId = Ids.read(order.id());
+        var items = order.items().stream().filter(item -> choices.containsKey(Ids.read(item.skuId()))).toList();
+        if (items.isEmpty() || items.size() != choices.size()) throw Fault.bad("INVALID_ITEMS");
+        var digest = Secrets.digest(key);
+        var body = Secrets.digest(orderId + "|" + choices);
+        try {
+            transactions.executeWithoutResult(status -> {
+                // Claim before checking cart versions so a retry can replay after the first write changed them.
+                cartMapper.claimReorder(ids.next(), user, orderId, digest, body, Secrets.digest(nonce));
+                var lines = priceReorder(order, items, true);
+                for (var line : lines) {
+                    var choice = choices.get(Ids.read(line.original().skuId()));
+                    if (choice.quantity() < 1 || choice.quantity() > line.maxAdd()
+                            || !choice.quoteToken().equals(line.quoteToken())) throw Fault.conflict("REORDER_CHANGED");
+                }
+                for (var line : lines) {
+                    long sku = Ids.read(line.original().skuId());
+                    cartMapper.mergeLine(ids.next(), user, sku, Ids.read(line.original().productId()),
+                        Ids.read(order.shopId()), choices.get(sku).quantity());
+                }
+            });
+        } catch (DuplicateKeyException collision) {
+            var recorded = cartMapper.reorderHash(user, digest).orElseThrow(() -> Fault.conflict("DUPLICATE_REQUEST"));
+            if (!MessageDigest.isEqual(body, recorded)) throw Fault.conflict("IDEMPOTENCY_CONFLICT");
+        }
     }
 
     @Override

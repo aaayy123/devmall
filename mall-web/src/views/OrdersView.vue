@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import OrderPager from '@/components/storefront/OrderPager.vue'
+import ReorderDialog from '@/components/storefront/ReorderDialog.vue'
 import { priceLabel } from '@/data/storefront'
 import { useDemoCommerce } from '@/stores/demoCommerce'
+import { useDemoSession } from '@/stores/demoSession'
 
 const commerce = useDemoCommerce()
+const session = useDemoSession()
+const reorderId = ref('')
+watch(() => session.account?.id, () => { reorderId.value = '' })
 onMounted(() => void commerce.refreshOrders())
 </script>
 
@@ -56,12 +61,16 @@ onMounted(() => void commerce.refreshOrders())
           <div>
             <span>合计 </span><strong>{{ priceLabel(receipt.total) }}</strong>
           </div>
-          <RouterLink
-            :to="{ name: 'order-detail', params: { receiptId: receipt.id } }"
-            class="demo-btn"
-            :aria-label="`查看详情：订单 ${receipt.id}`"
-            >查看详情</RouterLink
-          >
+          <div class="history-actions">
+            <button v-if="receipt.orders[0]?.items.length" type="button" class="demo-btn"
+              :aria-label="`再买一单：订单 ${receipt.id}`" @click="reorderId = receipt.id">再买一单</button>
+            <RouterLink
+              :to="{ name: 'order-detail', params: { receiptId: receipt.id } }"
+              class="demo-btn"
+              :aria-label="`查看详情：订单 ${receipt.id}`"
+              >查看详情</RouterLink
+            >
+          </div>
         </footer>
       </article>
     </div>
@@ -72,6 +81,7 @@ onMounted(() => void commerce.refreshOrders())
       >
     </div>
     <OrderPager scope="customer" placement="more" />
+    <ReorderDialog v-if="reorderId" :key="reorderId" :order-id="reorderId" @close="reorderId = ''" />
   </section>
 </template>
 
@@ -92,6 +102,7 @@ onMounted(() => void commerce.refreshOrders())
   color: var(--mall-muted);
   font-size: 13px;
 }
+.history-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .history-shops {
   margin: 0;
   padding: 0 16px;

@@ -11,6 +11,10 @@ public interface CartMapper {
     record MergeRecord(byte[] hash, String result) {}
 
     List<Row> lines(@Param("user") long user);
+    List<Row> reorderLines(@Param("user") long user, @Param("skus") List<Long> skus, @Param("lock") boolean lock);
+    Optional<byte[]> reorderHash(@Param("user") long user, @Param("key") byte[] key);
+    void claimReorder(@Param("id") long id, @Param("user") long user, @Param("order") long order,
+                      @Param("key") byte[] key, @Param("body") byte[] body, @Param("nonce") byte[] nonce);
     int select(@Param("user") long user, @Param("sku") long sku, @Param("checked") boolean checked);
     Optional<MergeRecord> findMerge(@Param("user") long user, @Param("key") byte[] key);
     void insertMerge(@Param("user") long user, @Param("key") byte[] key, @Param("body") byte[] body, @Param("json") String json);

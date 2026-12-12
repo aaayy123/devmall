@@ -16,4 +16,5 @@ python scripts/verify_operations_catalog_page.py
 python scripts/verify_catalog_drafts.py
 python scripts/verify_catalog_edit.py
 python scripts/verify_stock_restock.py
+python scripts/verify_cart_reorder.py
 python scripts/verify_order_shipment.py
