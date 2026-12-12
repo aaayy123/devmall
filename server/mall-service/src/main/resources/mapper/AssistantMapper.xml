@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.devmall.runtime.mapper.AssistantMapper">
+    <resultMap id="Turn" type="dev.devmall.runtime.mapper.AssistantMapper$Turn">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="question" javaType="_byte[]"/>
+            <arg column="answer" javaType="_byte[]"/>
+            <arg column="request_hash" javaType="_byte[]"/>
+            <arg column="rating" javaType="java.lang.Integer"/>
+            <arg column="create_time" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+    <insert id="ensureSession">
+        INSERT INTO ai_chat_session(id,user_id,title,status,assistant_owner)
+        VALUES(#{id},#{user},'购物助手',1,#{user}) ON DUPLICATE KEY UPDATE id=id
+    </insert>
+    <select id="lockSession" resultType="_long">
+        SELECT id FROM ai_chat_session WHERE assistant_owner=#{user} AND user_id=#{user} AND status=1 AND is_deleted=0 FOR UPDATE
+    </select>
+    <sql id="turns">
+        SELECT a.id,q.content_cipher question,a.content_cipher answer,a.request_hash,f.rating,a.create_time
+        FROM ai_chat_session s JOIN ai_chat_message a ON a.session_id=s.id AND a.user_id=s.user_id AND a.message_role=2
+        JOIN ai_chat_message q ON q.session_id=s.id AND q.user_id=s.user_id AND q.request_key=a.request_key AND q.message_role=1
+        LEFT JOIN ai_feedback f ON f.user_id=a.user_id AND f.message_id=a.id
+        WHERE s.assistant_owner=#{user} AND s.user_id=#{user} AND s.status=1 AND s.is_deleted=0
+    </sql>
+    <select id="replay" resultMap="Turn">
+        <include refid="turns"/> AND a.request_key=#{key}
+    </select>
+    <select id="recent" resultMap="Turn">
+        <include refid="turns"/>
+        <if test="before != null">AND a.id&lt;#{before}</if>
+        ORDER BY a.id DESC LIMIT 21
+    </select>
+    <select id="used" resultType="_int">
+        SELECT COALESCE((SELECT assistant_requests FROM ai_daily_quota WHERE user_id=#{user} AND quota_day=UTC_DATE()),0)
+    </select>
+    <select id="tokenBalance" resultType="_long">
+        SELECT COALESCE((SELECT limit_tokens-used_tokens-reserved_tokens FROM ai_daily_quota
+            WHERE user_id=#{user} AND quota_day=UTC_DATE()),102400)
+    </select>
+    <insert id="charge">
+        INSERT INTO ai_daily_quota(user_id,quota_day,used_tokens,reserved_tokens,limit_tokens,assistant_requests)
+        VALUES (#{user},UTC_DATE(),#{tokens},0,102400,1)
+        ON DUPLICATE KEY UPDATE assistant_requests=assistant_requests+1,used_tokens=used_tokens+#{tokens},version=version+1
+    </insert>
+    <insert id="save">
+        INSERT INTO ai_chat_message(id,user_id,session_id,message_role,content_cipher,key_version,token_count,request_key,request_hash)
+        VALUES (#{questionId},#{user},#{session},1,#{question},'v1',#{input},#{key},#{hash}),
+               (#{answerId},#{user},#{session},2,#{answer},'v1',#{output},#{key},#{hash})
+    </insert>
+    <insert id="log">
+        INSERT INTO ai_call_log(id,user_id,session_id,model_code,input_tokens,output_tokens,elapsed_ms,status,trace_id)
+        VALUES (#{id},#{user},#{session},#{model},#{inputTokens},#{outputTokens},#{elapsed},#{status},#{trace})
+    </insert>
+    <select id="ownsAnswer" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM ai_chat_message a JOIN ai_chat_session s ON s.id=a.session_id
+          WHERE a.id=#{message} AND a.user_id=#{user} AND a.message_role=2
+          AND s.assistant_owner=#{user} AND s.status=1 AND s.is_deleted=0)
+    </select>
+    <insert id="rate">
+        INSERT INTO ai_feedback(id,user_id,message_id,rating) VALUES (#{id},#{user},#{message},#{rating})
+        ON DUPLICATE KEY UPDATE rating=#{rating}
+    </insert>
+</mapper>

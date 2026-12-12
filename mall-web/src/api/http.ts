@@ -138,6 +138,8 @@ const messages: Record<string, string> = {
   BODY_TOO_LARGE: '提交内容过大，请减少内容后重试。',
   UNSUPPORTED_MEDIA_TYPE: '提交格式不受支持，请检查后重试。',
   RATE_LIMITED: '操作太频繁，请稍后再试。',
+  ASSISTANT_QUOTA: '今日购物助手次数已用完，北京时间早上 8 点恢复。',
+  ASSISTANT_CONFLICT: '问题内容已变化，请刷新查看上次回答。',
   INSUFFICIENT_STOCK: '库存不足，请调整数量再试。',
   PRODUCT_UNAVAILABLE: '商品已下架或暂不可售。',
   ORDER_NOT_PAYABLE: '订单已过期或不在待支付状态。',

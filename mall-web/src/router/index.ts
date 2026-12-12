@@ -68,6 +68,8 @@ const router = createRouter({
       component: StorefrontLayout,
       children: [
         { path: '', name: 'home', component: () => import('@/views/HomeView.vue') },
+        { path: 'assistant', name: 'assistant', component: () => import('@/views/AssistantView.vue'),
+          meta: { role: 'customer', commercePage: true } },
         { path: 'products/:id', name: 'product-detail', component: () => import('@/views/ProductDetailView.vue') },
         { path: 'flash-sales', name: 'flash-sales', component: () => import('@/views/FlashDealsView.vue') },
         { path: 'notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue'), meta: { role: 'customer' } },

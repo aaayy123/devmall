@@ -18,7 +18,7 @@ if os.environ.get("DEVMALL_REFINEMENT_ALLOW_WRITES")!="1" or PREFIX not in {"ref
 def mysql(domain):
     import pymysql
 
-    if domain not in {"user","product","cart","order","stock","payment","message"}: raise ValueError(domain)
+    if domain not in {"user","product","cart","order","stock","payment","message","ai"}: raise ValueError(domain)
     return pymysql.connect(host="127.0.0.1",port=int(os.environ["DEVMALL_DB_PORT"]),
         user=f"{PREFIX}_{domain}_app",password=os.environ[f"DEVMALL_{domain.upper()}_APP_PASSWORD"],
         database=f"{PREFIX}_{domain}",charset="utf8mb4",autocommit=True)

@@ -12,12 +12,16 @@ const sku=ref('')
 const selected=computed(()=>rows.value.find((p)=>p.skuId===sku.value))
 const error=ref('')
 const loading=ref(false)
-watch(()=>route.params.id,async(id,_old,cleanup)=>{
+watch([()=>route.params.id,()=>route.query.sku],async([id,requested],_old,cleanup)=>{
   let current=true
   cleanup(()=>{current=false})
   rows.value=[];error.value='';loading.value=true
   try{const res=await http.get<Parameters<typeof productView>[0][]>('/catalog/products/'+encodeURIComponent(String(id)))
-    if(current){rows.value=res.data.map(productView);sku.value=rows.value[0]?.skuId??''}
+    if(current){
+      rows.value=res.data.map(productView)
+      sku.value=typeof requested==='string'? requested : rows.value[0]?.skuId??''
+      if(!selected.value) error.value='该规格已不可用，请返回商品列表重新选择。'
+    }
   }catch(e:unknown){if(current)error.value=errorText(e)}
   finally{if(current)loading.value=false}
 },{immediate:true})

@@ -87,6 +87,16 @@
         ORDER BY s.sale_price,s.id LIMIT 30
     </select>
 
+    <select id="shoppingOptions" resultMap="Row">
+        <include refid="base"/> AND p.shop_id=#{shop}
+        <if test="budget != null">AND s.sale_price&lt;=#{budget}</if>
+        <if test="keyword != ''">
+            AND (LOCATE(#{keyword},p.name)&gt;0 OR LOCATE(#{keyword},s.spec_label)&gt;0 OR LOCATE(#{keyword},p.summary)&gt;0
+                 OR EXISTS (SELECT 1 FROM category c WHERE c.id=p.category_id AND c.is_deleted=0 AND c.status=1 AND LOCATE(#{keyword},c.name)&gt;0))
+        </if>
+        ORDER BY s.sale_price,s.id LIMIT 60
+    </select>
+
     <select id="bySku" resultMap="Row">
         <include refid="base"/> AND s.id=#{sku}
         <if test="shop != null">AND p.shop_id=#{shop}</if>

@@ -19,6 +19,7 @@ public interface ProductMapper {
 
     List<Row> legacyFeed(@Param("keyword") String keyword, @Param("shop") Long shop);
     List<Row> variants(@Param("product") long product, @Param("shop") Long shop);
+    List<Row> shoppingOptions(@Param("shop") long shop, @Param("keyword") String keyword, @Param("budget") Long budget);
     Optional<Row> bySku(@Param("sku") long sku, @Param("shop") Long shop);
     List<Row> page(@Param("q") Query q);
     List<Shop> publicShops(@Param("shop") Long shop);

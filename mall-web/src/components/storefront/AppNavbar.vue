@@ -215,7 +215,7 @@ async function signOut() {
               aria-current-value="false"
               >新品</RouterLink
             >
-            <RouterLink :to="{name:'flash-sales'}" class="nav-link">秒杀</RouterLink>
+            <RouterLink :to="{name:'flash-sales'}" class="nav-item">秒杀</RouterLink>
           </nav>
 
           <form class="nav-search" role="search" aria-label="商品搜索" @submit.prevent="search">
@@ -234,6 +234,9 @@ async function signOut() {
           </form>
 
           <div class="nav-actions">
+            <RouterLink :to="{ name: 'assistant' }" class="assistant-link" aria-label="购物助手" title="购物助手">
+              <StoreIcon name="sparkle" /><span>购物助手</span>
+            </RouterLink>
             <RouterLink
               v-if="demoShops[0]"
               :to="{ name: 'shop-chat', params: { shopId: demoShops[0].id } }"
@@ -571,6 +574,34 @@ async function signOut() {
   align-items: center;
   gap: 9px;
 }
+.assistant-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--mall-accent);
+}
+.assistant-link svg { width: 19px; height: 19px; }
+.assistant-link:hover, .assistant-link.router-link-active { background: var(--mall-tint); }
+@media (max-width: 1280px) {
+  .assistant-link span { display: none; }
+  .nav-inner, .main-nav { gap: 12px; }
+  .nav-actions { gap: 4px; }
+}
+@media (max-width: 1090px) {
+  .nav-search kbd, .action-divider { display: none; }
+  .nav-search { min-width: 105px; }
+  .icon-link { width: 30px; }
+}
+@media (max-width: 399px) {
+  .commerce-nav .order-link { padding: 0 3px; font-size: 12px; }
+  .commerce-nav .nav-actions { gap: 0; }
+}
 .icon-link {
   position: relative;
   display: grid;
@@ -706,5 +737,10 @@ async function signOut() {
     width: 17px;
     height: 17px;
   }
+}
+@media (max-width: 349px) {
+  .commerce-nav .store-brand { font-size: 17px; gap: 3px; }
+  .commerce-nav .icon-link, .commerce-nav .assistant-link { min-width: 28px; width: 28px; }
+  .commerce-nav .demo-customer { padding-inline: 1px; }
 }
 </style>
