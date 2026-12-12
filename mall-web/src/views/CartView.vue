@@ -1,15 +1,87 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { isAxiosError } from 'axios'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
+import { errorText, http } from '@/api/http'
 import ProductIllustration from '@/components/storefront/ProductIllustration.vue'
+import SavedCartPanel from '@/components/storefront/SavedCartPanel.vue'
 import ShopTag from '@/components/storefront/ShopTag.vue'
 import { priceLabel } from '@/data/storefront'
 import { CART_LIMIT, groupByShop, totalPrice, useDemoCommerce } from '@/stores/demoCommerce'
+import { useDemoSession } from '@/stores/demoSession'
 
 const commerce = useDemoCommerce()
+const session = useDemoSession()
 onMounted(() => void commerce.refreshCart())
 const groups = computed(() => groupByShop(commerce.cartLines))
 const total = computed(() => totalPrice(commerce.checkedLines))
+
+type Change = { action: 'SPLIT' | 'RESTORE' | 'DISCARD'; skuId: string; token: string; quantity: number }
+const pending = ref<Change>()
+const working = ref(false)
+const stale = ref(false)
+const notice = ref('')
+const failure = ref('')
+const blocked = computed(() => working.value || stale.value || !!pending.value)
+let abort = new AbortController()
+onUnmounted(() => abort.abort())
+watch(() => session.account?.id, () => {
+  abort.abort()
+  abort = new AbortController()
+  pending.value = undefined
+  working.value = stale.value = false
+  notice.value = failure.value = ''
+}, { flush: 'sync' })
+
+async function reload() {
+  if (working.value || !commerce.signedIn) return
+  const { signal } = abort
+  working.value = true
+  commerce.error = ''
+  const refreshed = await commerce.refreshCart()
+  if (signal.aborted) return
+  working.value = false
+  stale.value = !refreshed
+  if (refreshed) {
+    pending.value = undefined
+    failure.value = notice.value = ''
+  }
+}
+
+async function apply(change: Change) {
+  if (working.value || stale.value || !commerce.signedIn) return
+  const { action, token, skuId, quantity } = change
+  const { signal } = abort
+  working.value = true
+  pending.value = change
+  notice.value = failure.value = commerce.error = ''
+  try {
+    // Every preview binds the owner, SKU, action, quantity and version. Reuse its key on retry.
+    await http.post('/cart/saved/' + encodeURIComponent(skuId), { action, token }, {
+      signal, headers: { 'Idempotency-Key': token, 'X-Request-Nonce': crypto.randomUUID(), 'X-Request-Time': Date.now() },
+    })
+    if (signal.aborted) return
+    notice.value = {
+      SPLIT: `已将 ${quantity} 件商品存入「稍后再买」。`,
+      RESTORE: `已将 ${quantity} 件商品放回购物车，请核对勾选状态。`,
+      DISCARD: `已从「稍后再买」移除 ${quantity} 件商品。`,
+    }[action]
+  } catch (e: unknown) {
+    if (signal.aborted) return
+    const status = isAxiosError(e) ? e.response?.status : undefined
+    if (!status || status >= 500) {
+      failure.value = '请求结果待确认。重试同一操作不会重复转移商品。'
+      working.value = false
+      return
+    }
+    failure.value = status === 409 ? '库存、商品或购物车有变化，请重新核对数量。' : errorText(e)
+  }
+  pending.value = undefined
+  const refreshed = await commerce.refreshCart()
+  if (signal.aborted) return
+  stale.value = !refreshed
+  working.value = false
+}
 </script>
 
 <template>
@@ -25,25 +97,32 @@ const total = computed(() => totalPrice(commerce.checkedLines))
 
     <p v-if="commerce.error" role="alert">{{ commerce.error }}</p>
     <p v-if="commerce.mergeNotice" role="status">{{ commerce.mergeNotice }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="failure" role="alert">{{ failure }}</p>
+    <div v-if="!working && (pending || stale)" class="cart-retry">
+      <button v-if="pending && !stale" type="button" class="demo-btn" @click="apply(pending)">重试原操作</button>
+      <button type="button" class="demo-btn" @click="reload">刷新购物车</button>
+    </div>
     <div v-if="groups.length" class="commerce-grid">
       <div class="commerce-stack">
         <section v-for="group in groups" :key="group.shopId" class="commerce-panel cart-group">
           <header><ShopTag :shop-id="group.shopId" /></header>
           <ul>
-            <li v-for="{ product, quantity, checked, unavailableReason } in group.items" :key="product.skuId"
+            <li v-for="{ product, quantity, checked, unavailableReason, shortage } in group.items" :key="product.skuId"
                 class="cart-row" :class="{ 'cart-disabled': !product.available }">
               <div class="cart-art"><ProductIllustration :art="product.art" /></div>
               <div class="cart-item">
                 <h2>{{ product.name }}</h2>
-                <p>{{ product.description }}</p>
+                <p>{{ product.spec || product.description }}</p>
                 <p v-if="!product.available">{{ unavailableReason ?? '暂不可购买' }}</p>
                 <label>
-                  <input type="checkbox" :checked="checked!==false && product.available" :disabled="!product.available"
+                  <input type="checkbox" :checked="checked!==false && product.available" :disabled="blocked || !product.available"
                     @change="commerce.selectLine(product.skuId,($event.target as HTMLInputElement).checked)" /> 选中商品
                 </label>
                 <button
                   type="button"
                   class="demo-link"
+                  :disabled="blocked"
                   :aria-label="`移除 ${product.name}`"
                   @click="commerce.setQuantity(product.skuId, 0)"
                 >
@@ -54,7 +133,7 @@ const total = computed(() => totalPrice(commerce.checkedLines))
                 <button
                   type="button"
                   :aria-label="`减少 ${product.name} 数量`"
-                  :disabled="quantity <= 1"
+                  :disabled="blocked || quantity <= 1"
                   @click="commerce.setQuantity(product.skuId, quantity - 1)"
                 >
                   −
@@ -63,13 +142,23 @@ const total = computed(() => totalPrice(commerce.checkedLines))
                 <button
                   type="button"
                   :aria-label="`增加 ${product.name} 数量`"
-                  :disabled="quantity >= CART_LIMIT || (!product.available && unavailableReason!=='库存不足')"
+                  :disabled="blocked || quantity >= CART_LIMIT || (!product.available && unavailableReason!=='库存不足')"
                   @click="commerce.setQuantity(product.skuId, quantity + 1)"
                 >
                   +
                 </button>
               </div>
               <strong class="cart-subtotal">{{ priceLabel(product.price * quantity) }}</strong>
+              <div v-if="commerce.signedIn && shortage" class="cart-split">
+                <span v-if="shortage.keepQuantity">
+                  本次可买 <b>{{ shortage.keepQuantity }}</b> 件，余下 <b>{{ shortage.saveQuantity }}</b> 件稍后再买。
+                </span>
+                <span v-else>暂时无货，全部 <b>{{ shortage.saveQuantity }}</b> 件可移至稍后再买。</span>
+                <button type="button" class="demo-btn" :disabled="blocked"
+                  @click="apply({ action: 'SPLIT', token: shortage.token, skuId: product.skuId, quantity: shortage.saveQuantity })">
+                  {{ shortage.keepQuantity ? '确认拆分' : '全部稍后再买' }}
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -77,9 +166,10 @@ const total = computed(() => totalPrice(commerce.checkedLines))
       <aside class="commerce-panel commerce-summary">
         <h2>商品合计</h2>
         <strong class="commerce-total">{{ priceLabel(total) }}</strong>
-        <RouterLink v-if="commerce.checkedLines.length" :to="{ name: 'checkout' }" class="demo-btn demo-btn--primary"
+        <RouterLink v-if="commerce.checkedLines.length && !blocked" :to="{ name: 'checkout' }" class="demo-btn demo-btn--primary"
           >去结算</RouterLink
         >
+        <p v-else-if="blocked" role="status">{{ working ? '正在更新购物车…' : '请先确认购物车最新状态。' }}</p>
         <p v-else>勾选可售商品后可结算。</p>
         <p>最终金额和可售数量由服务端核算。</p>
       </aside>
@@ -90,11 +180,28 @@ const total = computed(() => totalPrice(commerce.checkedLines))
         >去逛商品</RouterLink
       >
     </div>
+    <SavedCartPanel v-if="commerce.signedIn" :key="session.account?.id" :blocked="blocked"
+      @apply="apply" @refresh="reload" />
   </section>
 </template>
 
 <style scoped lang="less">
 .cart-disabled .cart-art { opacity:.5; filter:grayscale(1); }
+.cart-retry, .cart-split {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+}
+.cart-split {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  background: var(--mall-canvas);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.cart-split b { color: var(--mall-accent); }
 .cart-group header {
   padding: 12px 16px;
   border-bottom: 1px solid var(--mall-border-muted);

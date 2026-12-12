@@ -11,6 +11,17 @@
             <arg column="checked" javaType="_boolean"/>
         </constructor>
     </resultMap>
+    <resultMap id="SavedRow" type="dev.devmall.runtime.mapper.CartMapper$SavedRow">
+        <constructor>
+            <arg column="sku_id" javaType="_long"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="shop_id" javaType="_long"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="spec_name" javaType="string"/>
+            <arg column="quantity" javaType="_int"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
     <resultMap id="MergeRecord" type="dev.devmall.runtime.mapper.CartMapper$MergeRecord">
         <constructor>
             <arg column="request_hash" javaType="_byte[]"/>
@@ -23,7 +34,7 @@
         ORDER BY update_time DESC,id DESC LIMIT 100
     </select>
 
-    <select id="reorderLines" resultMap="Row">
+    <select id="linesBySku" resultMap="Row">
         SELECT sku_id,product_id,shop_id,quantity,version,checked FROM cart_item
         WHERE user_id=#{user} AND is_deleted=0
         <choose>
@@ -36,15 +47,47 @@
         <if test="lock">FOR UPDATE</if>
     </select>
 
-    <select id="reorderHash" resultType="_byte[]">
+    <select id="requestHash" resultType="_byte[]">
         SELECT request_hash FROM request_idempotency
-        WHERE user_id=#{user} AND operation='cart.reorder' AND request_key=#{key}
+        WHERE user_id=#{user} AND operation=#{operation} AND request_key=#{key}
     </select>
 
-    <insert id="claimReorder">
+    <insert id="claimRequest">
         INSERT INTO request_idempotency(id,user_id,operation,request_key,request_hash,nonce_hash,expires_at,status,result_id)
-        VALUES(#{id},#{user},'cart.reorder',#{key},#{body},#{nonce},UTC_TIMESTAMP(3)+INTERVAL 1 DAY,1,#{order})
+        VALUES(#{id},#{user},#{operation},#{key},#{body},#{nonce},UTC_TIMESTAMP(3)+INTERVAL 1 DAY,1,#{result})
     </insert>
+
+    <select id="savedItems" resultMap="SavedRow">
+        SELECT sku_id,product_id,shop_id,product_name,spec_name,quantity,version FROM cart_saved_item
+        WHERE user_id=#{user} AND sku_id &gt; #{after} AND quantity &gt; 0 ORDER BY sku_id LIMIT #{limit}
+    </select>
+
+    <select id="lockCartItem" resultMap="Row">
+        SELECT sku_id,product_id,shop_id,IF(is_deleted=1,0,quantity) AS quantity,version,checked
+        FROM cart_item WHERE user_id=#{user} AND sku_id=#{sku} FOR UPDATE
+    </select>
+
+    <select id="lockSavedItem" resultMap="SavedRow">
+        SELECT sku_id,product_id,shop_id,product_name,spec_name,quantity,version FROM cart_saved_item
+        WHERE user_id=#{user} AND sku_id=#{sku} AND quantity &gt; 0 FOR UPDATE
+    </select>
+
+    <insert id="saveRemainder">
+        INSERT INTO cart_saved_item(user_id,sku_id,product_id,shop_id,product_name,spec_name,quantity)
+        VALUES(#{user},#{item.sku},#{item.product},#{item.shop},#{item.name},#{item.spec},#{item.amount})
+        ON DUPLICATE KEY UPDATE quantity=quantity+#{item.amount},version=version+1,
+            product_name=#{item.name},spec_name=#{item.spec}
+    </insert>
+
+    <update id="consumeSaved">
+        UPDATE cart_saved_item SET quantity=quantity-#{quantity},version=version+1
+        WHERE user_id=#{user} AND sku_id=#{sku} AND quantity &gt;= #{quantity}
+    </update>
+
+    <update id="restoreQuantity">
+        UPDATE cart_item SET quantity=#{quantity},checked=IF(is_deleted=1,0,checked),is_deleted=0,version=version+1
+        WHERE user_id=#{user} AND sku_id=#{sku}
+    </update>
 
     <update id="select">
         UPDATE cart_item SET checked=#{checked},version=version+1 WHERE user_id=#{user} AND sku_id=#{sku} AND is_deleted=0

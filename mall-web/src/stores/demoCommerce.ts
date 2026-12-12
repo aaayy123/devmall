@@ -5,10 +5,15 @@ import { errorText, http } from '@/api/http'
 import { findProduct, type DemoProduct, type ShopId } from '@/data/storefront'
 import { useDemoSession } from './demoSession'
 
-export interface ProductLine { product: DemoProduct; quantity: number; cartVersion?: string; checked?: boolean; unavailableReason?: string }
+interface Shortage { keepQuantity: number; saveQuantity: number; token: string }
+export interface ProductLine {
+  product: DemoProduct; quantity: number; cartVersion?: string; checked?: boolean; unavailableReason?: string
+  shortage?: Shortage | null
+}
 interface SavedLine {
   skuId: string; productId: string; shopId: string; quantity: number; cartVersion: string
   available: boolean; name: string; priceCents: number; spec: string; checked: boolean; unavailableReason?: string
+  shortage?: Shortage | null
 }
 interface GuestCart { key: string; items: ProductLine[] }
 interface Item { productId: string; skuId: string; name: string; spec: string; priceCents: number; quantity: number }
@@ -82,7 +87,8 @@ export const useDemoCommerce = defineStore('commerce', () => {
   let version = 0
   const cartLines = computed<ProductLine[]>(() => !session.account ? guest.value.items : raw.value.map((row) => {
     const p = findProduct(row.productId)
-    return { quantity: row.quantity, cartVersion: row.cartVersion, checked:row.checked, unavailableReason:row.unavailableReason, product: {
+    return { quantity: row.quantity, cartVersion: row.cartVersion, checked:row.checked, unavailableReason:row.unavailableReason,
+      shortage: row.shortage, product: {
       ...(p ?? { id: row.productId, shopId: row.shopId, art: 'speaker' as const, category: '', description: '', isNew: false }),
       skuId: row.skuId, name: row.name, price: row.priceCents / 100, available: row.available, spec: row.spec,
     } }
@@ -110,8 +116,10 @@ export const useDemoCommerce = defineStore('commerce', () => {
     }
   }
   async function refreshCart() {
-    if(!signedIn.value) return
-    const res = await run(() => http.get<SavedLine[]>('/cart')); if(res) raw.value=res.data
+    if(!signedIn.value) return false
+    const res = await run(() => http.get<SavedLine[]>('/cart'))
+    if (res) raw.value = res.data
+    return !!res
   }
   async function mergeGuestCart(){
     if(!signedIn.value) return
